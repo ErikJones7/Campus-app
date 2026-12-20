@@ -11,7 +11,7 @@ Plan: https://claude.ai/artifact/YKWfqTt85gY2ehHEp8pUA2
 | `mobile/` | The iPhone and Android app (Expo, React Native, TypeScript). Also runs in a browser for testing. |
 | `web/` | The website: owner admin at `/admin`, plus the Privacy, Terms and Contact pages the app stores require. Static export, host on Vercel or any static host. |
 | `supabase/migrations/` | The database: tables, per-school isolation rules, moderation functions, storage buckets. Already applied to the `campus-app` Supabase project. |
-| `supabase/tests/` | SQL security checks (school isolation, anonymity, bans, mutes, auto-hide, account deletion). |
+| `supabase/tests/` | SQL security checks: Phase 1 (school isolation, anonymity, bans, mutes, auto-hide, account deletion) and Phase 2 (pages, games, graduating class privacy, awards). |
 
 ## Phase 1 features
 
@@ -22,6 +22,22 @@ Plan: https://claude.ai/artifact/YKWfqTt85gY2ehHEp8pUA2
 - Ambassadors move suggestions through statuses (open, taken to administration, responded, done, declined) and record the administration's response.
 - Safety: keyword filter (block or flag), report anything, auto-hide at 3 reports, block (two-way invisibility), ambassador moderation queue, mutes up to 7 days, owner bans (sign-in blocked, email blocked), audit log, in-app account deletion, contact screen, terms agreement at sign-up.
 - App Review: "App Review University" (`review.example.edu`) with a password test account and sample content. Credentials are kept outside GitHub.
+
+## Phase 2 features
+
+- New tab bar: Home, Sports, Clubs, Classes and Graduating Class. Suggestions moved to a card on Home. Your profile opens from your photo at the top left; ambassadors get a shield button for Moderation.
+- "Evergreen and Apricot" colors: deep green, warm orange and cream. Every text color passes the WCAG AA contrast standard.
+- Class, club and team pages, each with posts, members and a leader. Students can create pages (5 a day), and the app checks for duplicates first. Ambassadors verify pages, merge duplicates, and approve leader requests.
+- Class pages: members post notes and questions. Club and team pages: only leaders post announcements.
+- Sports: scores, schedules and team list. Captains and ambassadors add games and post final scores.
+- Graduating Class page: only students in that class year can see it. A class year can't be changed once set, but an ambassador can correct it.
+- Profiles: banner, accent color, pronouns, hometown, teams and clubs, a pinned post, plus awards and championships. Awards show as "Verified" once a captain, club leader or ambassador confirms them, and editing an award removes the check until it's confirmed again.
+- Owner admin: a new "Import pages" tab loads a school's class, club and team lists. Paste one per line as `kind, name, code or sport`.
+- Security checks: `supabase/tests/phase2_checks.sql` (39 checks).
+
+## Agent skills
+
+`skills-lock.json` pins Taste Skill, Vercel's web-design-guidelines, and the Strix security-testing skills. Restore them with `npx skills install`. They are not applied to the app yet.
 
 ## Run it
 
