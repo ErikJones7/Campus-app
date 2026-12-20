@@ -38,7 +38,7 @@ export default function VerifyHonors() {
               <Text style={{ fontWeight: '700', color: colors.text }}>{item.display_name}</Text>
             </Pressable>
             <Text style={{ color: colors.text, marginTop: 2 }}>{item.title}</Text>
-            <Text style={styles.muted}>{[item.level, item.group_name, item.year].filter(Boolean).join(' · ')}</Text>
+            <Text style={styles.muted}>{[item.level && item.level[0].toUpperCase() + item.level.slice(1), item.group_name, item.year].filter(Boolean).join(' · ')}</Text>
             <View style={{ flexDirection: 'row', gap: space(2), marginTop: space(3) }}>
               <Button title="Verify" onPress={() => act(item.id, true)} style={{ flex: 1 }} />
               <Button title="Not accurate" kind="secondary" onPress={() => act(item.id, false)} style={{ flex: 1 }} />
