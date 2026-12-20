@@ -209,7 +209,7 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
       <Confirm
         visible={confirm === 'block'}
         title={`Block ${post.author?.display_name ?? 'this person'}?`}
-        body="You won't see each other's posts, comments, suggestions or profiles, and you'll stop being friends. They aren't told. You can unblock in Settings."
+        body="You won't see each other's posts, comments, stories or profiles, and you'll stop being friends. They aren't told. You can unblock in Settings."
         confirmLabel="Block"
         destructive
         onCancel={() => setConfirm(null)}

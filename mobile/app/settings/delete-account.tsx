@@ -33,7 +33,7 @@ export default function DeleteAccount() {
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: space(6) }}>
       <Text style={styles.h1}>Delete your account</Text>
       <Text style={[styles.body, { color: colors.muted, marginTop: space(3), marginBottom: space(8), lineHeight: 22 }]}>
-        This permanently deletes your profile, posts, comments, photos, likes, votes and suggestions, including anonymous ones. It can't be undone. You can create a new account later with the same school email unless it was banned.
+        This permanently deletes your profile, posts, comments, photos, videos, files, stories, likes and friendships. It can't be undone. You can create a new account later with the same school email unless it was banned.
       </Text>
       <ErrorText>{error}</ErrorText>
       <Button title="Delete my account" kind="danger" onPress={() => setConfirm(true)} loading={busy} />

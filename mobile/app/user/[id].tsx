@@ -122,7 +122,7 @@ export default function UserProfile() {
       <Confirm
         visible={confirmBlock}
         title={`Block ${p.display_name}?`}
-        body="You won't see each other's posts, comments, suggestions or profiles, and you'll stop being friends. They aren't told. You can unblock in Settings."
+        body="You won't see each other's posts, comments, stories or profiles, and you'll stop being friends. They aren't told. You can unblock in Settings."
         confirmLabel="Block"
         destructive
         onCancel={() => setConfirmBlock(false)}

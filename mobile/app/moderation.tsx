@@ -151,7 +151,6 @@ function Reports() {
 
   function open(it: Item) {
     if (it.target_type === 'post') router.push(`/post/${it.target_id}`);
-    else if (it.target_type === 'suggestion') router.push(`/suggestion/${it.target_id}`);
     else if (it.target_type === 'profile') router.push(`/user/${it.target_id}`);
     else if (it.target_type === 'group') router.push(`/group/${it.target_id}`);
     else if (it.target_type === 'honor' && it.author_id) router.push(`/user/${it.author_id}`);
@@ -206,7 +205,7 @@ function StoryThumb({ id }: { id: string }) {
   const [path, setPath] = useState<string | null>(null);
   useFocusEffect(
     useCallback(() => {
-      supabase.from('stories').select('image_path').eq('id', id).maybeSingle().then(({ data }) => setPath(data?.image_path ?? null));
+      supabase.from('stories').select('image_path,poster_path,media_type').eq('id', id).maybeSingle().then(({ data }) => setPath((data?.media_type === 'video' ? data?.poster_path : data?.image_path) ?? null));
     }, [id]),
   );
   const [url] = useSignedUrls('post-images', [path]);

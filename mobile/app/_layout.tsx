@@ -6,6 +6,8 @@ import { FamiljenGrotesk_400Regular, FamiljenGrotesk_500Medium, FamiljenGrotesk_
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { warmUpPicker } from '@/lib/media';
 import { colors, fonts } from '@/constants/theme';
 import { AppearanceProvider } from '@/lib/appearance';
 import { SessionProvider, useSession } from '@/lib/session';
@@ -15,7 +17,9 @@ export { ErrorBoundary } from 'expo-router';
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  useEffect(() => warmUpPicker(), []);
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <SessionProvider>
       <AppearanceProvider>
         {(scheme) => {
@@ -30,6 +34,7 @@ export default function RootLayout() {
         }}
       </AppearanceProvider>
     </SessionProvider>
+    </GestureHandlerRootView>
   );
 }
 
@@ -55,11 +60,9 @@ function RootStack() {
     <Stack screenOptions={{ headerBackTitle: 'Back', headerTintColor: colors.primary, headerTitleStyle: { color: colors.text, fontFamily: fonts.text[600], fontSize: 17 }, headerStyle: { backgroundColor: colors.bg }, headerShadowVisible: false }}>
       <Stack.Protected guard={ready}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="compose" options={{ presentation: 'modal', title: 'New post' }} />
-        <Stack.Screen name="new-suggestion" options={{ presentation: 'modal', title: 'New suggestion' }} />
+        <Stack.Screen name="compose" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'slide_from_bottom' }} />
         <Stack.Screen name="report" options={{ presentation: 'modal', title: 'Report' }} />
         <Stack.Screen name="post/[id]" options={{ title: 'Post' }} />
-        <Stack.Screen name="suggestion/[id]" options={{ title: 'Suggestion' }} />
         <Stack.Screen name="user/[id]" options={{ title: 'Profile' }} />
         <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
         <Stack.Screen name="settings/edit-profile" options={{ title: 'Edit profile' }} />
@@ -70,9 +73,8 @@ function RootStack() {
         <Stack.Screen name="settings/honors" options={{ title: 'Awards and championships' }} />
         <Stack.Screen name="settings/class-year" options={{ title: 'Correct class year', presentation: 'modal' }} />
         <Stack.Screen name="story/view" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
-        <Stack.Screen name="story/new" options={{ presentation: 'modal', title: 'New story' }} />
+        <Stack.Screen name="story/new" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'slide_from_bottom' }} />
         <Stack.Screen name="group/event" options={{ presentation: 'modal', title: 'Event' }} />
-        <Stack.Screen name="suggestions" options={{ title: 'Suggestions' }} />
         <Stack.Screen name="moderation" options={{ title: 'Moderation' }} />
         <Stack.Screen name="verify-honors" options={{ title: 'Verify awards' }} />
         <Stack.Screen name="group/[id]" options={{ title: '' }} />
@@ -88,6 +90,9 @@ function RootStack() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && !ready}>
         <Stack.Screen name="onboarding" options={{ title: 'Set up your profile', headerBackVisible: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn}>
+        <Stack.Screen name="crop" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
       </Stack.Protected>
       <Stack.Screen name="contact" options={{ title: 'Contact us' }} />
       <Stack.Screen name="+not-found" />

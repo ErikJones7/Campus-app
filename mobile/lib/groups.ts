@@ -23,7 +23,7 @@ export async function listGroups(kind: GroupKind, search = '') {
 export async function myMemberships(userId: string) {
   const { data, error } = await supabase
     .from('group_members')
-    .select('group_id, user_id, role, title, joined_at, group:groups(id, name, kind, sport, code, verified, avatar_path)')
+    .select('group_id, user_id, role, title, joined_at, story_manager, group:groups(id, name, kind, sport, code, verified, avatar_path)')
     .eq('user_id', userId);
   if (error) throw error;
   return ((data ?? []) as unknown as Membership[]).filter((m) => m.group);
@@ -38,7 +38,7 @@ export async function loadGroup(id: string) {
 export async function loadMembers(groupId: string) {
   const { data, error } = await supabase
     .from('group_members')
-    .select('group_id, user_id, role, title, joined_at, profile:profiles(id, display_name, avatar_path, class_year)')
+    .select('group_id, user_id, role, title, joined_at, story_manager, profile:profiles(id, display_name, avatar_path, class_year)')
     .eq('group_id', groupId)
     .order('role', { ascending: true })
     .order('joined_at');
@@ -131,4 +131,9 @@ export function weekdayLabel(iso: string) {
 
 export function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+// Who can post stories as a page: its social media managers, and leaders who made themselves one.
+export function isStoryManager(m: Pick<Membership, 'role' | 'story_manager'> | null | undefined) {
+  return !!m && (m.role === 'manager' || (m.role === 'leader' && !!m.story_manager));
 }

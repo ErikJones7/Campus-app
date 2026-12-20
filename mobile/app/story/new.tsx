@@ -1,157 +1,702 @@
+import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraMode, type CameraType } from 'expo-camera';
 import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, TextInput as RNTextInput, useWindowDimensions, View } from 'react-native';
+import { GestureDetector, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
 import { GroupAvatar } from '@/components/Pages';
-import { Text, TextInput } from '@/components/Text';
-import { Button, Chip, ErrorText, Icon, icons, styles } from '@/components/ui';
-import { colors, radiusLarge, space } from '@/constants/theme';
+import { fontFamily, OverlayLabel, pillInk, STORY_COLORS, STORY_FONTS, StoryCanvas, useStoryFonts, type Overlay } from '@/components/StoryCanvas';
+import { categoryForKind, TEMPLATE_CATEGORIES, TemplateArt, TEMPLATES, type TemplateCategory } from '@/components/StoryTemplates';
+import { Text } from '@/components/Text';
+import { Icon, icons } from '@/components/ui';
+import { fonts } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
-import { myMemberships } from '@/lib/groups';
+import { isStoryManager, myMemberships } from '@/lib/groups';
+import { centerCrop, cropPhoto, MAX_VIDEO, pickFromLibrary, useLatestPhoto, videoPoster } from '@/lib/media';
 import { useSession } from '@/lib/session';
-import { postStory } from '@/lib/stories';
+import { postStory, type StoryMedia } from '@/lib/stories';
 import type { Membership, StoryAudience } from '@/lib/types';
 
-// Post a photo story. Students choose Friends or Whole campus. Presidents, captains and
-// social media managers can also post as their page, which always goes to the whole campus.
+// Stories: the camera opens first. Bottom left opens your camera roll or the templates.
+// After choosing a photo, video or template you add text (fonts, colors, drag, twist, pinch).
+// Only on the last step do you choose who sees it.
+
+const BG = '#000';
+const INK = '#fff';
+type Step = 'capture' | 'edit' | 'share';
+type Media = (StoryMedia & { previewUri?: string }) | null;
+
 export default function NewStory() {
   const params = useLocalSearchParams<{ audience?: StoryAudience; group?: string }>();
   const { profile, school } = useSession();
-  const [photo, setPhoto] = useState<{ uri: string; mimeType?: string | null } | null>(null);
-  const [caption, setCaption] = useState('');
-  const [audience, setAudience] = useState<StoryAudience>(params.audience === 'campus' ? 'campus' : 'friends');
+  const insets = useSafeAreaInsets();
+  const { width: sw, height: sh } = useWindowDimensions();
+  const fontsReady = useStoryFonts();
+  const [step, setStep] = useState<Step>('capture');
+  const [media, setMedia] = useState<Media>(null);
+  const [overlays, setOverlays] = useState<Overlay[]>([]);
   const [pages, setPages] = useState<Membership[]>([]);
   const [asGroup, setAsGroup] = useState<string | null>(params.group ?? null);
+  const [audience, setAudience] = useState<StoryAudience>(params.audience === 'campus' ? 'campus' : 'friends');
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!profile) return;
     myMemberships(profile.id)
-      .then((m) => setPages(m.filter((x) => (x.role === 'leader' || x.role === 'manager') && x.group && x.group.kind !== 'class')))
+      .then((m) => setPages(m.filter((x) => isStoryManager(x) && x.group && x.group.kind !== 'class')))
       .catch(() => {});
   }, [profile]);
 
-  async function pick(camera: boolean) {
+  const page = pages.find((p) => p.group_id === asGroup)?.group ?? null;
+  const posterName = page?.name ?? profile?.display_name ?? '';
+  // The canvas: as large a 9:16 story as fits between the top and bottom bars.
+  const cw = Math.min(sw, ((sh - insets.top - insets.bottom - 90) * 9) / 16);
+  const ch = (cw * 16) / 9;
+
+  function close() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  }
+
+  async function choose(m: Media) {
     setError(null);
-    if (camera) {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
-      if (!perm.granted) return setError('Allow camera access in Settings to take a photo.');
+    setMedia(m);
+    setStep('edit');
+  }
+
+  async function fromLibrary() {
+    setError(null);
+    try {
+      const [p] = await pickFromLibrary({ video: true });
+      if (!p) return;
+      if (p.kind === 'video') {
+        if ((p.duration ?? 0) > 61_000) return setError('Videos can be up to 60 seconds.');
+        const size = await fileSize(p.uri);
+        if (size > MAX_VIDEO) return setError('That video is too large. Try a shorter one.');
+        const poster = await videoPoster(p.uri);
+        return choose({ kind: 'video', uri: p.uri, mimeType: p.mimeType, posterUri: poster });
+      }
+      const c = await cropPhoto(p, 'story');
+      if (c) choose({ kind: 'image', uri: c.uri, mimeType: 'image/jpeg' });
+    } catch (e) {
+      setError(friendlyError(e));
     }
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [9, 16] };
-    const res = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
-    if (res.canceled) return;
-    setPhoto({ uri: res.assets[0].uri, mimeType: res.assets[0].mimeType });
   }
 
   async function share() {
-    if (!photo || !profile || !school) return setError('Choose a photo first.');
+    if (!media || !profile || !school) return;
     setBusy(true);
     setError(null);
     try {
-      await postStory({ schoolId: school.id, userId: profile.id, uri: photo.uri, mimeType: photo.mimeType, caption, audience, groupId: asGroup });
-      router.back();
+      await postStory({ schoolId: school.id, userId: profile.id, media, overlays, audience, groupId: asGroup });
+      close();
     } catch (e) {
       setError(friendlyError(e));
-    } finally {
       setBusy(false);
     }
   }
 
-  const page = pages.find((p) => p.group_id === asGroup)?.group;
-
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={{ padding: space(4), paddingBottom: space(10) }} keyboardShouldPersistTaps="handled">
-      {photo ? (
-        <View style={{ alignItems: 'center' }}>
-          <Image source={{ uri: photo.uri }} accessibilityLabel="Your story photo" style={{ width: 220, height: 390, borderRadius: radiusLarge, backgroundColor: colors.surface }} contentFit="cover" />
-          <Pressable accessibilityRole="button" onPress={() => setPhoto(null)} style={{ minHeight: 44, justifyContent: 'center', marginTop: space(1) }}>
-            <Text style={{ color: colors.primary, fontWeight: '600' }}>Choose a different photo</Text>
-          </Pressable>
-        </View>
+    <View style={{ flex: 1, backgroundColor: BG, paddingTop: insets.top, paddingBottom: insets.bottom }}>
+      <StatusBar barStyle="light-content" />
+      {step === 'capture' ? (
+        <CaptureStep
+          width={cw}
+          height={ch}
+          onClose={close}
+          onLibrary={fromLibrary}
+          onTemplates={() => setTemplatesOpen(true)}
+          onPhoto={async (p) => {
+            try {
+              const c = await centerCrop(p, 'story');
+              choose({ kind: 'image', uri: c.uri, mimeType: 'image/jpeg' });
+            } catch (e) {
+              setError(friendlyError(e));
+            }
+          }}
+          onVideo={async (uri) => {
+            try {
+              const poster = await videoPoster(uri);
+              choose({ kind: 'video', uri, mimeType: 'video/mp4', posterUri: poster });
+            } catch (e) {
+              setError(friendlyError(e));
+            }
+          }}
+          error={error}
+        />
       ) : (
-        <View style={{ flexDirection: 'row', gap: space(3) }}>
-          <PickTile label="Choose a photo" icon={icons.photo} onPress={() => pick(false)} />
-          {Platform.OS !== 'web' ? <PickTile label="Take a photo" icon={icons.camera} onPress={() => pick(true)} /> : null}
-        </View>
+        <EditStep
+          width={cw}
+          height={ch}
+          media={media!}
+          posterName={posterName}
+          overlays={overlays}
+          setOverlays={setOverlays}
+          fontsReady={fontsReady}
+          onBack={() => {
+            setStep('capture');
+            setMedia(null);
+            setOverlays([]);
+          }}
+          onNext={() => setStep('share')}
+        />
       )}
 
-      <Text style={[styles.label, { marginTop: space(5) }]}>Caption</Text>
-      <TextInput
-        value={caption}
-        onChangeText={setCaption}
-        placeholder="Add a caption (optional)"
-        placeholderTextColor={colors.muted}
-        accessibilityLabel="Caption"
-        maxLength={200}
-        style={{ backgroundColor: colors.surface, borderRadius: 12, paddingHorizontal: space(3), paddingVertical: space(3), fontSize: 16, color: colors.text }}
+      <TemplatePicker
+        visible={templatesOpen}
+        initial={categoryForKind(page?.kind)}
+        name={posterName}
+        onClose={() => setTemplatesOpen(false)}
+        onPick={(id) => {
+          setTemplatesOpen(false);
+          choose({ kind: 'template', template: id });
+        }}
       />
 
-      {pages.length ? (
-        <>
-          <Text style={[styles.label, { marginTop: space(5) }]}>Post as</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2) }}>
-            <PosterChip selected={!asGroup} label="You" onPress={() => setAsGroup(null)} icon={<Avatar path={profile?.avatar_path} name={profile?.display_name} size={24} />} />
-            {pages.map((m) => (
-              <PosterChip
-                key={m.group_id}
-                selected={asGroup === m.group_id}
-                label={m.group!.name}
-                onPress={() => setAsGroup(m.group_id)}
-                icon={<GroupAvatar group={{ kind: m.group!.kind, name: m.group!.name, code: m.group!.code, avatar_path: m.group!.avatar_path }} size={24} round />}
-              />
-            ))}
-          </View>
-        </>
+      <ShareSheet
+        visible={step === 'share'}
+        pages={pages}
+        asGroup={asGroup}
+        setAsGroup={setAsGroup}
+        audience={audience}
+        setAudience={setAudience}
+        busy={busy}
+        error={error}
+        profileName={profile?.display_name ?? 'You'}
+        profileAvatar={profile?.avatar_path ?? null}
+        onBack={() => setStep('edit')}
+        onShare={share}
+      />
+    </View>
+  );
+}
+
+async function fileSize(uri: string) {
+  try {
+    const r = await fetch(uri);
+    const b = await r.blob();
+    return b.size;
+  } catch {
+    return 0;
+  }
+}
+
+// ---------- Step 1: camera ----------
+function CaptureStep({
+  width,
+  height,
+  onClose,
+  onLibrary,
+  onTemplates,
+  onPhoto,
+  onVideo,
+  error,
+}: {
+  width: number;
+  height: number;
+  onClose: () => void;
+  onLibrary: () => void;
+  onTemplates: () => void;
+  onPhoto: (p: { uri: string; width: number; height: number }) => void;
+  onVideo: (uri: string) => void;
+  error: string | null;
+}) {
+  const [camPerm, requestCam] = useCameraPermissions();
+  const [micPerm, requestMic] = useMicrophonePermissions();
+  const cam = useRef<CameraView>(null);
+  const [facing, setFacing] = useState<CameraType>('back');
+  const [mode, setMode] = useState<CameraMode>('picture');
+  const [ready, setReady] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const latest = useLatestPhoto();
+
+  // Ask for the camera as soon as the screen opens, so it's live by the time you look.
+  useEffect(() => {
+    if (camPerm && !camPerm.granted && camPerm.canAskAgain) requestCam();
+  }, [camPerm, requestCam]);
+
+  useEffect(() => {
+    if (!recording) return;
+    const t = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [recording]);
+
+  async function shoot() {
+    if (!cam.current || !ready) return;
+    if (mode === 'picture') {
+      const p = await cam.current.takePictureAsync({ quality: 0.85, skipProcessing: false });
+      if (p) onPhoto({ uri: p.uri, width: p.width, height: p.height });
+      return;
+    }
+    if (recording) {
+      cam.current.stopRecording();
+      return;
+    }
+    if (!micPerm?.granted) {
+      const r = await requestMic();
+      if (!r.granted) return;
+    }
+    setSeconds(0);
+    setRecording(true);
+    const res = await cam.current.recordAsync({ maxDuration: 60 });
+    setRecording(false);
+    if (res?.uri) onVideo(res.uri);
+  }
+
+  const granted = !!camPerm?.granted;
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={icons.close} color={INK} />
+        </Pressable>
+        <Text accessibilityRole="header" style={{ color: INK, fontFamily: fonts.text[600], fontSize: 16 }}>
+          New story
+        </Text>
+        <View style={{ width: 44 }} />
+      </View>
+
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width, height, borderRadius: 16, overflow: 'hidden', backgroundColor: '#111', alignItems: 'center', justifyContent: 'center' }}>
+          {granted ? (
+            <CameraView ref={cam} style={{ position: 'absolute', inset: 0 }} facing={facing} mode={mode} onCameraReady={() => setReady(true)} mute={false} />
+          ) : (
+            <View style={{ padding: 24, alignItems: 'center', gap: 12 }}>
+              <Icon name={icons.camera} size={36} color="#aaa" />
+              <Text style={{ color: '#ddd', textAlign: 'center', fontSize: 15, lineHeight: 21 }}>
+                {camPerm && !camPerm.canAskAgain
+                  ? 'Camera access is off. Turn it on in Settings, or pick from your camera roll or a template below.'
+                  : 'Allow camera access to take a photo or video. You can also pick from your camera roll or a template.'}
+              </Text>
+              {camPerm?.canAskAgain !== false ? (
+                <Pressable accessibilityRole="button" onPress={requestCam} style={{ minHeight: 44, paddingHorizontal: 18, borderRadius: 22, backgroundColor: INK, justifyContent: 'center' }}>
+                  <Text style={{ color: '#000', fontFamily: fonts.text[600] }}>Allow camera</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )}
+          {recording ? (
+            <View style={{ position: 'absolute', top: 12, alignSelf: 'center', backgroundColor: '#E5484D', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 }}>
+              <Text style={{ color: INK, fontFamily: fonts.text[600], fontVariant: ['tabular-nums'] }}>{`0:${String(seconds).padStart(2, '0')} / 1:00`}</Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+
+      {error ? <Text style={{ color: '#FFB4A8', textAlign: 'center', marginTop: 6 }}>{error}</Text> : null}
+
+      {granted ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 8 }}>
+          {(['picture', 'video'] as const).map((m) => (
+            <Pressable key={m} accessibilityRole="button" accessibilityState={{ selected: mode === m }} disabled={recording} onPress={() => setMode(m)} style={{ minHeight: 32, justifyContent: 'center' }}>
+              <Text style={{ color: mode === m ? '#F2994A' : '#bbb', fontFamily: fonts.text[600], fontSize: 14 }}>{m === 'picture' ? 'Photo' : 'Video'}</Text>
+            </Pressable>
+          ))}
+        </View>
       ) : null}
 
-      <Text style={[styles.label, { marginTop: space(5) }]}>Who can see it</Text>
-      {asGroup ? (
-        <Text style={{ color: colors.muted, fontSize: 15, lineHeight: 21 }}>
-          Everyone who can see {page?.kind === 'year' ? 'your class page' : page?.name ?? 'this page'}, on the Campus tab, for 24 hours.
-        </Text>
-      ) : (
-        <>
-          <View style={{ flexDirection: 'row', gap: space(2) }}>
-            <Chip label="Friends" selected={audience === 'friends'} onPress={() => setAudience('friends')} />
-            <Chip label="Whole campus" selected={audience === 'campus'} onPress={() => setAudience('campus')} />
+      <View style={{ height: 96, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, width: 110 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Camera roll" onPress={onLibrary} style={{ width: 44, height: 44, borderRadius: 10, borderWidth: 2, borderColor: INK, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
+            {latest.uri ? <Image source={{ uri: latest.uri }} style={{ width: '100%', height: '100%' }} contentFit="cover" /> : <Icon name={icons.photo} color={INK} size={22} />}
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Templates" onPress={onTemplates} style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#222', alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: INK, fontFamily: fonts.display[700], fontSize: 16 }}>Aa</Text>
+          </Pressable>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={mode === 'picture' ? 'Take photo' : recording ? 'Stop recording' : 'Record video'}
+          disabled={!granted || !ready}
+          onPress={shoot}
+          style={{ width: 74, height: 74, borderRadius: 37, borderWidth: 4, borderColor: INK, alignItems: 'center', justifyContent: 'center', opacity: granted ? 1 : 0.4 }}
+        >
+          <View style={{ width: recording ? 28 : 58, height: recording ? 28 : 58, borderRadius: recording ? 6 : 29, backgroundColor: mode === 'video' ? '#E5484D' : INK }} />
+        </Pressable>
+        <View style={{ width: 110, alignItems: 'flex-end' }}>
+          {granted ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Flip camera" disabled={recording} onPress={() => setFacing(facing === 'back' ? 'front' : 'back')} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: '#222', alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={icons.repost} color={INK} size={22} />
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+// ---------- Step 2: text ----------
+function EditStep({
+  width,
+  height,
+  media,
+  posterName,
+  overlays,
+  setOverlays,
+  fontsReady,
+  onBack,
+  onNext,
+}: {
+  width: number;
+  height: number;
+  media: NonNullable<Media>;
+  posterName: string;
+  overlays: Overlay[];
+  setOverlays: (o: Overlay[]) => void;
+  fontsReady: boolean;
+  onBack: () => void;
+  onNext: () => void;
+}) {
+  const [editing, setEditing] = useState<Overlay | null>(null);
+
+  function addText() {
+    setEditing({ id: Math.random().toString(36).slice(2), text: '', font: 'grotesk', color: '#FFFFFF', bg: false, x: 0.5, y: 0.4, size: 0.08, rotation: 0 });
+  }
+  function saveEditing() {
+    if (!editing) return;
+    const rest = overlays.filter((o) => o.id !== editing.id);
+    setOverlays(editing.text.trim() ? [...rest, editing] : rest);
+    setEditing(null);
+  }
+  function update(id: string, patch: Partial<Overlay>) {
+    setOverlays(overlays.map((o) => (o.id === id ? { ...o, ...patch } : o)));
+  }
+
+  return (
+    <View style={{ flex: 1 }}>
+      <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Start over" onPress={onBack} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={icons.close} color={INK} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Add text" onPress={addText} style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: '#222', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text style={{ color: INK, fontFamily: fonts.display[700], fontSize: 18 }}>Aa</Text>
+          <Text style={{ color: INK, fontFamily: fonts.text[600], fontSize: 14 }}>Text</Text>
+        </Pressable>
+      </View>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width, height, borderRadius: 16, overflow: 'hidden' }}>
+          <StoryCanvas
+            width={width}
+            imageUri={media.kind === 'image' ? media.uri : null}
+            videoUri={media.kind === 'video' ? media.uri : null}
+            posterUri={media.kind === 'video' ? media.posterUri : null}
+            template={media.kind === 'template' ? media.template : null}
+            templateName={posterName}
+            overlays={[]}
+            muted
+          />
+          {fontsReady
+            ? overlays
+                .filter((o) => o.id !== editing?.id)
+                .map((o) => <EditableText key={o.id} o={o} width={width} height={height} onChange={(p) => update(o.id, p)} onTap={() => setEditing(o)} />)
+            : null}
+        </View>
+      </View>
+      <View style={{ height: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 }}>
+        <Text style={{ color: '#aaa', fontSize: 13, flex: 1 }}>{overlays.length ? 'Drag, pinch or twist text. Tap to edit.' : 'Add text, or go on without it.'}</Text>
+        <Pressable accessibilityRole="button" onPress={onNext} style={{ minHeight: 48, paddingHorizontal: 22, borderRadius: 24, backgroundColor: INK, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text style={{ color: '#000', fontFamily: fonts.text[700], fontSize: 16 }}>Next</Text>
+          <Icon name={icons.chevron} color="#000" size={18} />
+        </Pressable>
+      </View>
+
+      <TextEditor
+        value={editing}
+        onChange={setEditing}
+        onDone={saveEditing}
+        onDelete={() => {
+          if (editing) setOverlays(overlays.filter((o) => o.id !== editing.id));
+          setEditing(null);
+        }}
+      />
+    </View>
+  );
+}
+
+// One text on the story: drag to move, pinch to resize, twist with two fingers to rotate.
+function EditableText({ o, width, height, onChange, onTap }: { o: Overlay; width: number; height: number; onChange: (p: Partial<Overlay>) => void; onTap: () => void }) {
+  const x = useSharedValue(o.x * width);
+  const y = useSharedValue(o.y * height);
+  const size = useSharedValue(o.size);
+  const rot = useSharedValue(o.rotation);
+  const start = useSharedValue({ x: 0, y: 0, size: 0, rot: 0 });
+
+  const commit = (nx: number, ny: number, ns: number, nr: number) => onChange({ x: nx, y: ny, size: ns, rotation: nr });
+
+  const pan = usePanGesture({
+    onBegin: () => {
+      'worklet';
+      start.value = { x: x.value, y: y.value, size: size.value, rot: rot.value };
+    },
+    onUpdate: (e) => {
+      'worklet';
+      x.value = Math.min(width, Math.max(0, start.value.x + e.translationX));
+      y.value = Math.min(height, Math.max(0, start.value.y + e.translationY));
+    },
+    onDeactivate: () => {
+      'worklet';
+      runOnJS(commit)(x.value / width, y.value / height, size.value, rot.value);
+    },
+  });
+  const pinch = usePinchGesture({
+    onBegin: () => {
+      'worklet';
+      start.value = { ...start.value, size: size.value };
+    },
+    onUpdate: (e) => {
+      'worklet';
+      size.value = Math.min(0.3, Math.max(0.03, start.value.size * e.scale));
+    },
+    onDeactivate: () => {
+      'worklet';
+      runOnJS(commit)(x.value / width, y.value / height, size.value, rot.value);
+    },
+  });
+  const rotate = useRotationGesture({
+    onBegin: () => {
+      'worklet';
+      start.value = { ...start.value, rot: rot.value };
+    },
+    onUpdate: (e) => {
+      'worklet';
+      rot.value = start.value.rot + e.rotation;
+    },
+    onDeactivate: () => {
+      'worklet';
+      runOnJS(commit)(x.value / width, y.value / height, size.value, rot.value);
+    },
+  });
+  const tap = useTapGesture({
+    onDeactivate: () => {
+      'worklet';
+      runOnJS(onTap)();
+    },
+  });
+  const gesture = useSimultaneousGestures(pan, pinch, rotate, tap);
+
+  const style = useAnimatedStyle(() => ({
+    position: 'absolute',
+    left: x.value,
+    top: y.value,
+    transform: [{ translateX: '-50%' }, { translateY: '-50%' }, { rotate: `${rot.value}rad` }],
+  }));
+  const textScale = useAnimatedStyle(() => ({ transform: [{ scale: size.value / o.size }] }));
+
+  return (
+    <GestureDetector gesture={gesture}>
+      <Animated.View style={[style, { maxWidth: width * 0.9 }]} accessible accessibilityRole="button" accessibilityLabel={`Text: ${o.text}. Tap to edit.`}>
+        <Animated.View style={textScale}>
+          <OverlayLabel o={o} fontSize={Math.max(12, o.size * width)} />
+        </Animated.View>
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+function TextEditor({ value, onChange, onDone, onDelete }: { value: Overlay | null; onChange: (o: Overlay) => void; onDone: () => void; onDelete: () => void }) {
+  const insets = useSafeAreaInsets();
+  if (!value) return null;
+  const set = (p: Partial<Overlay>) => onChange({ ...value, ...p });
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onDone}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', paddingTop: insets.top }}>
+        <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Delete text" onPress={onDelete} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={icons.trash} color={INK} />
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={value.bg ? 'Remove background' : 'Add background'} onPress={() => set({ bg: !value.bg })} style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: '#666', justifyContent: 'center' }}>
+            <Text style={{ color: INK, fontFamily: fonts.text[600] }}>{value.bg ? 'Plain' : 'Highlight'}</Text>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={onDone} style={{ minHeight: 44, paddingHorizontal: 16, justifyContent: 'center' }}>
+            <Text style={{ color: '#F2994A', fontFamily: fonts.text[700], fontSize: 16 }}>Done</Text>
+          </Pressable>
+        </View>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 }}>
+          <View style={value.bg ? { backgroundColor: value.color, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 6 } : undefined}>
+            <RNTextInput
+              value={value.text}
+              onChangeText={(t) => set({ text: t })}
+              autoFocus
+              multiline
+              maxLength={200}
+              placeholder="Type something"
+              placeholderTextColor="rgba(255,255,255,0.6)"
+              accessibilityLabel="Story text"
+              style={{
+                color: value.bg ? pillInk(value.color) : value.color,
+                fontFamily: fontFamily(value.font),
+                fontSize: 30,
+                textAlign: 'center',
+                minWidth: 120,
+                maxWidth: 340,
+                outlineWidth: 0,
+              } as object}
+            />
           </View>
-          <Text style={{ color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: space(2) }}>
-            {audience === 'friends' ? 'Only your friends, on their Friends tab.' : `Everyone at ${school?.name ?? 'your school'}, on the Campus tab, and your friends too.`} Stories disappear after 24 hours.
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 10 }} keyboardShouldPersistTaps="always">
+          {STORY_FONTS.map((f) => (
+            <Pressable
+              key={f.key}
+              accessibilityRole="button"
+              accessibilityLabel={`${f.label} font`}
+              accessibilityState={{ selected: value.font === f.key }}
+              onPress={() => set({ font: f.key })}
+              style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: 'center', backgroundColor: value.font === f.key ? INK : 'rgba(255,255,255,0.15)' }}
+            >
+              <Text style={{ fontFamily: f.family, fontSize: 16, color: value.font === f.key ? '#000' : INK }}>{f.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingBottom: insets.bottom + 12 }} keyboardShouldPersistTaps="always">
+          {STORY_COLORS.map((c) => (
+            <Pressable
+              key={c}
+              accessibilityRole="button"
+              accessibilityLabel={`Color ${c}`}
+              accessibilityState={{ selected: value.color === c }}
+              onPress={() => set({ color: c })}
+              style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c, borderWidth: value.color === c ? 3 : 2, borderColor: value.color === c ? '#F2994A' : INK }}
+            />
+          ))}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+// ---------- Templates ----------
+function TemplatePicker({ visible, initial, name, onClose, onPick }: { visible: boolean; initial: TemplateCategory; name: string; onClose: () => void; onPick: (id: string) => void }) {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const [cat, setCat] = useState<TemplateCategory>(initial);
+  useEffect(() => setCat(initial), [initial, visible]);
+  const list = useMemo(() => TEMPLATES.filter((t) => t.category === cat), [cat]);
+  const tw = Math.min(160, (Math.min(width, 560) - 48) / 3);
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose} transparent>
+      <View style={{ flex: 1, backgroundColor: '#0B0F0D', paddingTop: insets.top }}>
+        <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close templates" onPress={onClose} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={icons.close} color={INK} />
+          </Pressable>
+          <Text accessibilityRole="header" style={{ color: INK, fontFamily: fonts.text[600], fontSize: 16 }}>
+            Templates
           </Text>
-        </>
-      )}
-
-      <ErrorText>{error}</ErrorText>
-      <Button title="Share story" onPress={share} loading={busy} disabled={!photo} style={{ marginTop: space(5) }} />
-    </ScrollView>
+          <View style={{ width: 44 }} />
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 12 }}>
+          {TEMPLATE_CATEGORIES.map((c) => (
+            <Pressable key={c.key} accessibilityRole="tab" accessibilityState={{ selected: cat === c.key }} onPress={() => setCat(c.key)} style={{ minHeight: 40, paddingHorizontal: 16, borderRadius: 20, justifyContent: 'center', backgroundColor: cat === c.key ? INK : 'rgba(255,255,255,0.12)' }}>
+              <Text style={{ color: cat === c.key ? '#000' : INK, fontFamily: fonts.text[600] }}>{c.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+        <ScrollView contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingHorizontal: 16, paddingBottom: insets.bottom + 24, justifyContent: 'center' }}>
+          {list.map((t) => (
+            <Pressable key={t.id} accessibilityRole="button" accessibilityLabel={`${t.label} template`} onPress={() => onPick(t.id)} style={{ borderRadius: 10, overflow: 'hidden' }}>
+              <TemplateArt id={t.id} name={name} width={tw} />
+              <Text style={{ color: '#ccc', fontSize: 12, textAlign: 'center', paddingVertical: 4 }}>{t.label}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
 
-function PickTile({ label, icon, onPress }: { label: string; icon: typeof icons.photo; onPress: () => void }) {
+// ---------- Step 3: who sees it ----------
+function ShareSheet({
+  visible,
+  pages,
+  asGroup,
+  setAsGroup,
+  audience,
+  setAudience,
+  busy,
+  error,
+  profileName,
+  profileAvatar,
+  onBack,
+  onShare,
+}: {
+  visible: boolean;
+  pages: Membership[];
+  asGroup: string | null;
+  setAsGroup: (g: string | null) => void;
+  audience: StoryAudience;
+  setAudience: (a: StoryAudience) => void;
+  busy: boolean;
+  error: string | null;
+  profileName: string;
+  profileAvatar: string | null;
+  onBack: () => void;
+  onShare: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const row = (selected: boolean) => ({
+    minHeight: 56,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: selected ? 'rgba(242,153,74,0.18)' : 'rgba(255,255,255,0.06)',
+    borderWidth: 1.5,
+    borderColor: selected ? '#F2994A' : 'transparent',
+  });
   return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={{ flex: 1, height: 160, borderRadius: radiusLarge, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center', gap: space(2) }}>
-      <Icon name={icon} size={28} color={colors.primary} />
-      <Text style={{ color: colors.text, fontWeight: '600' }}>{label}</Text>
-    </Pressable>
-  );
-}
-
-function PosterChip({ label, selected, onPress, icon }: { label: string; selected: boolean; onPress: () => void; icon: React.ReactNode }) {
-  return (
-    <Pressable
-      accessibilityRole="radio"
-      aria-checked={selected}
-      accessibilityState={{ checked: selected }}
-      onPress={onPress}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), minHeight: 44, paddingLeft: 6, paddingRight: space(3), borderRadius: 999, borderWidth: 1.5, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primarySoft : 'transparent' }}>
-      {icon}
-      <Text style={{ color: colors.text, fontWeight: selected ? '700' : '500' }}>{label}</Text>
-    </Pressable>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onBack}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onBack} accessibilityLabel="Back to editing" />
+      <View style={{ backgroundColor: '#141A17', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: insets.bottom + 20, gap: 10 }}>
+        {pages.length ? (
+          <>
+            <Text style={{ color: '#aaa', fontSize: 13 }}>Post as</Text>
+            <Pressable accessibilityRole="radio" accessibilityState={{ checked: !asGroup }} onPress={() => setAsGroup(null)} style={row(!asGroup)}>
+              <Avatar path={profileAvatar} name={profileName} size={32} />
+              <Text style={{ color: INK, fontFamily: fonts.text[600], fontSize: 15 }}>{profileName}</Text>
+            </Pressable>
+            {pages.map((p) => (
+              <Pressable key={p.group_id} accessibilityRole="radio" accessibilityState={{ checked: asGroup === p.group_id }} onPress={() => setAsGroup(p.group_id)} style={row(asGroup === p.group_id)}>
+                <GroupAvatar group={p.group!} size={32} round />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: INK, fontFamily: fonts.text[600], fontSize: 15 }}>{p.group!.name}</Text>
+                  <Text style={{ color: '#aaa', fontSize: 12 }}>Official story · shows on Campus</Text>
+                </View>
+              </Pressable>
+            ))}
+          </>
+        ) : null}
+        {!asGroup ? (
+          <>
+            <Text style={{ color: '#aaa', fontSize: 13, marginTop: pages.length ? 6 : 0 }}>Who can see it</Text>
+            {(
+              [
+                ['friends', 'Friends', 'Only your friends'],
+                ['campus', 'Whole campus', 'Everyone at your school'],
+              ] as const
+            ).map(([k, label, sub]) => (
+              <Pressable key={k} accessibilityRole="radio" accessibilityState={{ checked: audience === k }} onPress={() => setAudience(k)} style={row(audience === k)}>
+                <Icon name={k === 'friends' ? icons.friends : icons.grad} color={INK} size={22} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: INK, fontFamily: fonts.text[600], fontSize: 15 }}>{label}</Text>
+                  <Text style={{ color: '#aaa', fontSize: 12 }}>{sub}</Text>
+                </View>
+              </Pressable>
+            ))}
+          </>
+        ) : null}
+        {error ? <Text style={{ color: '#FFB4A8' }}>{error}</Text> : null}
+        <Pressable accessibilityRole="button" onPress={onShare} disabled={busy} style={{ minHeight: 52, borderRadius: 26, backgroundColor: '#F2994A', alignItems: 'center', justifyContent: 'center', marginTop: 6 }}>
+          {busy ? <ActivityIndicator color="#1A1208" /> : <Text style={{ color: '#1A1208', fontFamily: fonts.text[700], fontSize: 16 }}>Share story</Text>}
+        </Pressable>
+      </View>
+    </Modal>
   );
 }

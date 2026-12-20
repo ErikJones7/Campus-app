@@ -54,13 +54,6 @@ export default function Home() {
       <StoryRail
         scope="campus"
         leading={game ? <GameBubble game={game} /> : null}
-        trailing={
-          <StoryBubble label="Ideas" onPress={() => router.push('/suggestions')} a11y="Suggestions">
-            <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name={icons.bulb} size={24} color={colors.accentInk} />
-            </View>
-          </StoryBubble>
-        }
       />
     ) : tab === 'friends' ? (
       <StoryRail scope="friends" />

@@ -1,18 +1,21 @@
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StatusBar, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Pressable, StatusBar, useWindowDimensions, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
 import { GroupAvatar, VerifiedMark } from '@/components/Pages';
+import { StoryCanvas, useStoryFonts } from '@/components/StoryCanvas';
 import { Text } from '@/components/Text';
 import { ActionSheet, Confirm, Icon, icons } from '@/components/ui';
 import { friendlyError } from '@/lib/errors';
 import { useSignedUrls } from '@/lib/images';
 import { isModerator, useSession } from '@/lib/session';
 import { deleteStory, markSeen, openRail, timeAgoShort } from '@/lib/stories';
+import type { Story } from '@/lib/types';
 
-const SECONDS = 5;
+const DURATION = 10_000;
 // The viewer is always dark, like every story viewer, whatever the app theme.
 const INK = '#FFFFFF';
 const BG = '#0B0F0D';
@@ -21,68 +24,115 @@ export default function StoryViewer() {
   const { key } = useLocalSearchParams<{ key: string }>();
   const { profile } = useSession();
   const insets = useSafeAreaInsets();
+  const { width: sw, height: sh } = useWindowDimensions();
+  useStoryFonts();
   const [rail, setRail] = useState(() => openRail());
   const [ownerIx, setOwnerIx] = useState(() => Math.max(0, openRail().findIndex((o) => o.key === key)));
   const [storyIx, setStoryIx] = useState(0);
-  const [progress, setProgress] = useState(0);
-  const [paused, setPaused] = useState(false);
+  const [held, setHeld] = useState(false);
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const started = useRef(Date.now());
+  const [screenReader, setScreenReader] = useState(false);
 
   const owner = rail[ownerIx];
   const story = owner?.stories[storyIx];
-  const [url] = useSignedUrls('post-images', [story?.image_path]);
+  const paused = held || menu || confirm || screenReader;
+
+  // Progress runs on the UI thread so the bar moves smoothly; it restarts on every new story.
+  const progress = useSharedValue(0);
+  const dragY = useSharedValue(0);
+  const remaining = useRef(DURATION);
 
   useEffect(() => {
-    AccessibilityInfo.isScreenReaderEnabled().then((on) => on && setPaused(true));
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion);
+    AccessibilityInfo.isScreenReaderEnabled().then(setScreenReader);
   }, []);
 
-  useEffect(() => {
-    if (!story) return;
-    markSeen(story.id);
-    started.current = Date.now();
-    setProgress(0);
-  }, [story]);
-
-  // Advance every few seconds unless paused (menu open, finger down, or a screen reader running).
-  useEffect(() => {
-    if (!story || paused || menu || confirm) return;
-    const base = progress;
-    started.current = Date.now();
-    const t = setInterval(() => {
-      const p = base + (Date.now() - started.current) / (SECONDS * 1000);
-      if (p >= 1) {
-        clearInterval(t);
-        next();
-      } else setProgress(p);
-    }, 50);
-    return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [story, paused, menu, confirm]);
-
-  function close() {
+  const close = useCallback(() => {
     if (router.canGoBack()) router.back();
     else router.replace('/');
-  }
-  function next() {
+  }, []);
+
+  const next = useCallback(() => {
     if (!owner) return close();
     if (storyIx < owner.stories.length - 1) setStoryIx(storyIx + 1);
     else if (ownerIx < rail.length - 1) {
       setOwnerIx(ownerIx + 1);
       setStoryIx(0);
     } else close();
-  }
+  }, [owner, storyIx, ownerIx, rail.length, close]);
+
   function prev() {
     if (storyIx > 0) setStoryIx(storyIx - 1);
     else if (ownerIx > 0) {
       setOwnerIx(ownerIx - 1);
       setStoryIx(rail[ownerIx - 1].stories.length - 1);
-    } else setProgress(0);
+    } else restart();
   }
+
+  function run(fromStart: boolean) {
+    if (fromStart) {
+      cancelAnimation(progress);
+      progress.value = 0;
+      remaining.current = DURATION;
+    }
+    progress.value = withTiming(1, { duration: remaining.current, easing: Easing.linear }, (finished) => {
+      if (finished) runOnJS(next)();
+    });
+  }
+  function restart() {
+    run(true);
+  }
+
+  // New story: reset the bar to empty and start it again.
+  useEffect(() => {
+    if (!story) return;
+    markSeen(story.id);
+    cancelAnimation(progress);
+    progress.value = 0;
+    remaining.current = DURATION;
+    if (!paused) run(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [story?.id]);
+
+  // Pause and resume without losing your place.
+  useEffect(() => {
+    if (!story) return;
+    if (paused) {
+      cancelAnimation(progress);
+      remaining.current = Math.max(0, (1 - progress.value) * DURATION);
+    } else if (progress.value < 1) run(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paused]);
+
+  // Swipe down to close; the story shrinks with your finger.
+  const swipe = usePanGesture({
+    activeOffsetY: 12,
+    failOffsetX: [-24, 24],
+    onActivate: () => {
+      'worklet';
+      runOnJS(setHeld)(true);
+    },
+    onUpdate: (e) => {
+      'worklet';
+      dragY.value = Math.max(0, e.translationY);
+    },
+    onDeactivate: (e) => {
+      'worklet';
+      if (e.translationY > 120 || e.velocityY > 900) {
+        runOnJS(close)();
+      } else {
+        dragY.value = withTiming(0, { duration: 180 });
+        runOnJS(setHeld)(false);
+      }
+    },
+  });
+
+  const frameStyle = useAnimatedStyle(() => {
+    const s = 1 - Math.min(dragY.value / 1600, 0.25);
+    return { transform: [{ translateY: dragY.value }, { scale: s }], borderRadius: dragY.value > 0 ? 16 : 0 };
+  });
+  const barStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
 
   const mine = story && profile && story.author_id === profile.id;
   const canDelete = !!(mine || isModerator(profile));
@@ -126,83 +176,105 @@ export default function StoryViewer() {
   }
 
   const posterName = owner.group ? owner.group.name : owner.author?.display_name ?? owner.name;
+  // Fit a 9:16 story on the screen, letterboxed on wide screens.
+  const cw = Math.min(sw, ((sh - insets.top - insets.bottom) * 9) / 16);
+
   return (
     <View style={{ flex: 1, backgroundColor: BG }}>
       <StatusBar barStyle="light-content" />
-      {url ? (
-        <Image
-          source={{ uri: url }}
-          style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
-          contentFit="contain"
-          transition={reduceMotion ? 0 : 150}
-          accessibilityLabel={story.caption ? `Story photo: ${story.caption}` : `Story photo from ${posterName}`}
-        />
-      ) : null}
+      <GestureDetector gesture={swipe}>
+        <Animated.View style={[{ flex: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, frameStyle]}>
+          <StoryFrame story={story} width={cw} playing={!paused} templateName={posterName} posterName={posterName} />
 
-      {/* Tap left for back, right for next; hold to pause. */}
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row' }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Previous" style={{ flex: 1 }} onPress={prev} onLongPress={() => setPaused(true)} onPressOut={() => setPaused(false)} />
-        <Pressable accessibilityRole="button" accessibilityLabel="Next" style={{ flex: 2 }} onPress={next} onLongPress={() => setPaused(true)} onPressOut={() => setPaused(false)} />
-      </View>
-
-      <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 10 }} pointerEvents="box-none">
-        <View style={{ flexDirection: 'row', gap: 4 }} accessible accessibilityLabel={`Story ${storyIx + 1} of ${owner.stories.length}`}>
-          {owner.stories.map((s, i) => (
-            <View key={s.id} style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden' }}>
-              <View style={{ height: 3, backgroundColor: INK, width: `${i < storyIx ? 100 : i === storyIx ? Math.round(progress * 100) : 0}%` }} />
-            </View>
-          ))}
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 }} pointerEvents="box-none">
-          <Pressable
-            accessibilityRole="link"
-            accessibilityLabel={`Open ${posterName}`}
-            onPress={() => {
-              close();
-              router.push(owner.group ? `/group/${owner.group.id}` : `/user/${story.author_id}`);
-            }}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
-            {owner.group ? <GroupAvatar group={owner.group} size={34} round /> : <Avatar path={owner.avatar_path} name={posterName} size={34} />}
-            <View style={{ flexShrink: 1 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <Text numberOfLines={1} style={{ color: INK, fontWeight: '700', fontSize: 15 }}>
-                  {posterName}
-                </Text>
-                {owner.group?.verified ? <VerifiedMark size={14} /> : null}
-                <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14 }}> {timeAgoShort(story.created_at)}</Text>
-              </View>
-              {owner.group && story.author ? (
-                <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12 }}>
-                  Posted by {story.author.display_name}
-                </Text>
-              ) : !owner.group ? (
-                <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12 }}>{story.audience === 'campus' ? 'Whole campus' : 'Friends'}</Text>
-              ) : null}
-            </View>
-          </Pressable>
-          <View style={{ flex: 1 }} pointerEvents="none" />
-          {actions.length ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="More options" onPress={() => setMenu(true)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-              <Icon name={icons.more} color={INK} />
-            </Pressable>
-          ) : null}
-          <Pressable accessibilityRole="button" accessibilityLabel="Close stories" onPress={close} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name={icons.close} color={INK} />
-          </Pressable>
-        </View>
-      </View>
-
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 24, paddingHorizontal: 20 }} pointerEvents="none">
-        {story.caption ? (
-          <View style={{ alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, maxWidth: 520 }}>
-            <Text style={{ color: INK, fontSize: 17, lineHeight: 23, textAlign: 'center' }}>{story.caption}</Text>
+          {/* Tap the left side to go back a story, the right side to go forward. Hold anywhere to pause. */}
+          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row' }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Previous story" style={{ flex: 1 }} onPress={prev} delayLongPress={200} onLongPress={() => setHeld(true)} onPressOut={() => setHeld(false)} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Next story" style={{ flex: 1 }} onPress={next} delayLongPress={200} onLongPress={() => setHeld(true)} onPressOut={() => setHeld(false)} />
           </View>
-        ) : null}
-        {error ? <Text style={{ color: '#FFB4A8', textAlign: 'center', marginTop: 8 }}>{error}</Text> : null}
-      </View>
+
+          <View style={{ position: 'absolute', top: 0, left: 0, right: 0, paddingTop: insets.top + 8, paddingHorizontal: 10 }} pointerEvents="box-none">
+            <View style={{ flexDirection: 'row', gap: 4 }} accessible accessibilityLabel={`Story ${storyIx + 1} of ${owner.stories.length}`}>
+              {owner.stories.map((s, i) => (
+                <View key={s.id} style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.35)', overflow: 'hidden' }}>
+                  {i < storyIx ? <View style={{ height: 3, width: '100%', backgroundColor: INK }} /> : i === storyIx ? <Animated.View style={[{ height: 3, backgroundColor: INK }, barStyle]} /> : null}
+                </View>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 10 }} pointerEvents="box-none">
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`Open ${posterName}`}
+                onPress={() => {
+                  close();
+                  router.push(owner.group ? `/group/${owner.group.id}` : `/user/${story.author_id}`);
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}
+              >
+                {owner.group ? <GroupAvatar group={owner.group} size={34} round /> : <Avatar path={owner.avatar_path} name={posterName} size={34} />}
+                <View style={{ flexShrink: 1 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    <Text numberOfLines={1} style={{ color: INK, fontWeight: '700', fontSize: 15 }}>
+                      {posterName}
+                    </Text>
+                    {owner.group?.verified ? <VerifiedMark size={14} /> : null}
+                    <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 14 }}> {timeAgoShort(story.created_at)}</Text>
+                  </View>
+                  {owner.group && story.author ? (
+                    <Text numberOfLines={1} style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12 }}>
+                      Posted by {story.author.display_name}
+                    </Text>
+                  ) : !owner.group ? (
+                    <Text style={{ color: 'rgba(255,255,255,0.8)', fontSize: 12 }}>{story.audience === 'campus' ? 'Whole campus' : 'Friends'}</Text>
+                  ) : null}
+                </View>
+              </Pressable>
+              <View style={{ flex: 1 }} pointerEvents="none" />
+              {actions.length ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="More options" onPress={() => setMenu(true)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name={icons.more} color={INK} />
+                </Pressable>
+              ) : null}
+              <Pressable accessibilityRole="button" accessibilityLabel="Close stories" onPress={close} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={icons.close} color={INK} />
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 24, paddingHorizontal: 20 }} pointerEvents="none">
+            {story.caption ? (
+              <View style={{ alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, maxWidth: 520 }}>
+                <Text style={{ color: INK, fontSize: 17, lineHeight: 23, textAlign: 'center' }}>{story.caption}</Text>
+              </View>
+            ) : null}
+            {error ? <Text style={{ color: '#FFB4A8', textAlign: 'center', marginTop: 8 }}>{error}</Text> : null}
+          </View>
+        </Animated.View>
+      </GestureDetector>
 
       <ActionSheet visible={menu} onClose={() => setMenu(false)} actions={actions} />
       <Confirm visible={confirm} title="Delete this story?" body="It disappears for everyone right away." confirmLabel="Delete" destructive onCancel={() => setConfirm(false)} onConfirm={remove} />
     </View>
+  );
+}
+
+function StoryFrame({ story, width, playing, templateName, posterName }: { story: Story; width: number; playing: boolean; templateName: string; posterName: string }) {
+  const isVideo = story.media_type === 'video';
+  const [img] = useSignedUrls('post-images', [isVideo ? story.poster_path : story.image_path]);
+  const [vid] = useSignedUrls('post-videos', [isVideo ? story.image_path : null]);
+  const texts = (story.overlays ?? []).map((o) => o.text).join('. ');
+  const label = `${isVideo ? 'Video' : story.media_type === 'template' ? 'Story' : 'Photo'} story from ${posterName}${texts ? `: ${texts}` : ''}`;
+  return (
+    <StoryCanvas
+      key={story.id}
+      width={width}
+      imageUri={isVideo ? null : img}
+      videoUri={isVideo ? vid : null}
+      posterUri={isVideo ? img : null}
+      template={story.media_type === 'template' ? story.template : null}
+      templateName={templateName}
+      overlays={story.overlays ?? []}
+      playing={playing}
+      label={label}
+    />
   );
 }

@@ -117,6 +117,7 @@ export type Membership = {
   role: GroupRole;
   title: string | null;
   joined_at: string;
+  story_manager?: boolean; // a leader who also runs the page's stories
   profile?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'class_year'> | null;
   group?: Pick<Group, 'id' | 'name' | 'kind' | 'sport' | 'code' | 'verified' | 'avatar_path'> | null;
 };
@@ -164,7 +165,11 @@ export type Story = {
   author_id: string;
   group_id: string | null;
   audience: StoryAudience;
-  image_path: string;
+  media_type: 'image' | 'video' | 'template';
+  image_path: string | null; // photo (post-images) or video (post-videos)
+  poster_path: string | null; // first frame of a video (post-images)
+  template: string | null;
+  overlays: import('@/components/StoryCanvas').Overlay[];
   caption: string | null;
   created_at: string;
   expires_at: string;

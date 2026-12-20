@@ -1,19 +1,36 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 
-type Bucket = 'avatars' | 'post-images';
+export type Bucket = 'avatars' | 'post-images' | 'post-videos' | 'post-files';
 
 // Photos live under <school>/<user>/<file> so storage rules can check both.
 export async function uploadImage(bucket: Bucket, schoolId: string, userId: string, uri: string, mimeType?: string | null) {
   const res = await fetch(uri);
   const body = await res.arrayBuffer();
   const type = mimeType || res.headers.get('content-type') || 'image/jpeg';
-  const ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : type.includes('heic') ? 'heic' : 'jpg';
+  const ext = extFor(type);
   const path = `${schoolId}/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
   const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType: type, upsert: false });
   if (error) throw error;
   return path;
 }
+
+function extFor(type: string) {
+  const map: Record<string, string> = {
+    'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/jpeg': 'jpg',
+    'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm',
+    'application/pdf': 'pdf', 'text/plain': 'txt', 'application/msword': 'doc',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+    'application/vnd.ms-powerpoint': 'ppt',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+    'application/vnd.ms-excel': 'xls',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  };
+  return map[type] ?? 'jpg';
+}
+
+// Same as uploadImage, for any bucket (videos, files).
+export const uploadMedia = uploadImage;
 
 const cache = new Map<string, { url: string; expires: number }>();
 
@@ -50,7 +67,7 @@ export function useSignedUrls(bucket: Bucket, paths: (string | null | undefined)
 
 // Used before account deletion: storage files are removed through the API.
 export async function deleteAllMyImages(schoolId: string, userId: string) {
-  for (const bucket of ['avatars', 'post-images'] as Bucket[]) {
+  for (const bucket of ['avatars', 'post-images', 'post-videos', 'post-files'] as Bucket[]) {
     const { data } = await supabase.storage.from(bucket).list(`${schoolId}/${userId}`, { limit: 1000 });
     if (data?.length) {
       await supabase.storage.from(bucket).remove(data.map((f) => `${schoolId}/${userId}/${f.name}`));
