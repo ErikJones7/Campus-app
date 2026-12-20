@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, StatusBar, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
 import { GroupAvatar, VerifiedMark } from '@/components/Pages';
@@ -43,6 +43,10 @@ export default function StoryViewer() {
   const progress = useSharedValue(0);
   const dragY = useSharedValue(0);
   const remaining = useRef(DURATION);
+  const move = useRef<{ dir: 1 | -1; newPerson: boolean } | null>(null);
+  const enterX = useSharedValue(0);
+  const enterO = useSharedValue(1);
+  const reduceMotion = useReducedMotion();
 
   // With a screen reader on, stories wait for you instead of auto-advancing.
   // (The web build can't detect screen readers and always answers yes, so it's skipped there.)
@@ -60,16 +64,20 @@ export default function StoryViewer() {
 
   const next = useCallback(() => {
     if (!owner) return close();
+    move.current = { dir: 1, newPerson: false };
     if (storyIx < owner.stories.length - 1) setStoryIx(storyIx + 1);
     else if (ownerIx < rail.length - 1) {
+      move.current = { dir: 1, newPerson: true };
       setOwnerIx(ownerIx + 1);
       setStoryIx(0);
     } else close();
   }, [owner, storyIx, ownerIx, rail.length, close]);
 
   function prev() {
+    move.current = { dir: -1, newPerson: false };
     if (storyIx > 0) setStoryIx(storyIx - 1);
     else if (ownerIx > 0) {
+      move.current = { dir: -1, newPerson: true };
       setOwnerIx(ownerIx - 1);
       setStoryIx(rail[ownerIx - 1].stories.length - 1);
     } else restart();
@@ -89,9 +97,18 @@ export default function StoryViewer() {
     run(true);
   }
 
-  // New story: reset the bar to empty and start it again.
+  // New story: reset the bar to empty and start it again, with a quick slide in from the side you
+  // tapped (a bigger slide when moving to the next person's stories).
   useEffect(() => {
     if (!story) return;
+    const m = move.current;
+    move.current = null;
+    if (m) {
+      enterX.value = reduceMotion ? 0 : m.dir * Math.min(sw, ((sh - insets.top - insets.bottom) * 9) / 16) * (m.newPerson ? 0.3 : 0.06);
+      enterO.value = m.newPerson ? 0.2 : 0.55;
+      enterX.value = withTiming(0, { duration: m.newPerson ? 240 : 170, easing: Easing.out(Easing.cubic) });
+      enterO.value = withTiming(1, { duration: m.newPerson ? 240 : 170 });
+    }
     markSeen(story.id);
     cancelAnimation(progress);
     progress.value = 0;
@@ -137,6 +154,7 @@ export default function StoryViewer() {
     const s = 1 - Math.min(dragY.value / 1600, 0.25);
     return { transform: [{ translateY: dragY.value }, { scale: s }], borderRadius: dragY.value > 0 ? 16 : 0 };
   });
+  const enterStyle = useAnimatedStyle(() => ({ opacity: enterO.value, transform: [{ translateX: enterX.value }] }));
   const barStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
 
   const mine = story && profile && story.author_id === profile.id;
@@ -189,7 +207,9 @@ export default function StoryViewer() {
       <StatusBar barStyle="light-content" />
       <GestureDetector gesture={swipe}>
         <Animated.View style={[{ flex: 1, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, frameStyle]}>
-          <StoryFrame story={story} width={cw} playing={!paused} templateName={posterName} posterName={posterName} />
+          <Animated.View style={enterStyle}>
+            <StoryFrame story={story} width={cw} playing={!paused} templateName={posterName} posterName={posterName} />
+          </Animated.View>
 
           {/* Tap the left side to go back a story, the right side to go forward. Hold anywhere to pause. */}
           <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row' }}>
