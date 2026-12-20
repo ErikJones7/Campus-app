@@ -23,7 +23,7 @@ export async function listGroups(kind: GroupKind, search = '') {
 export async function myMemberships(userId: string) {
   const { data, error } = await supabase
     .from('group_members')
-    .select('group_id, user_id, role, title, joined_at, group:groups(id, name, kind, sport, code, verified)')
+    .select('group_id, user_id, role, title, joined_at, group:groups(id, name, kind, sport, code, verified, avatar_path)')
     .eq('user_id', userId);
   if (error) throw error;
   return ((data ?? []) as unknown as Membership[]).filter((m) => m.group);

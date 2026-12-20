@@ -6,12 +6,14 @@ import { Text } from '@/components/Text';
 import { styles } from '@/components/ui';
 import { APP_NAME, PRIVACY_URL, TERMS_URL } from '@/constants/config';
 import { colors, space } from '@/constants/theme';
+import { useAppearance } from '@/lib/appearance';
 import { useSession } from '@/lib/session';
 
-function Row({ label, onPress, danger }: { label: string; onPress: () => void; danger?: boolean }) {
+function Row({ label, value, onPress, danger }: { label: string; value?: string; onPress: () => void; danger?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ padding: space(4), backgroundColor: pressed ? colors.bg : colors.card, borderBottomWidth: 1, borderColor: colors.border })}>
-      <Text style={{ fontSize: 16, color: danger ? colors.danger : colors.text }}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={value ? `${label}, ${value}` : label} onPress={onPress} style={({ pressed }) => ({ padding: space(4), minHeight: 52, flexDirection: 'row', alignItems: 'center', backgroundColor: pressed ? colors.surface : colors.bg, borderBottomWidth: 1, borderColor: colors.line })}>
+      <Text style={{ fontSize: 16, flex: 1, color: danger ? colors.danger : colors.text }}>{label}</Text>
+      {value ? <Text style={{ fontSize: 15, color: colors.muted }}>{value}</Text> : null}
     </Pressable>
   );
 }
@@ -20,19 +22,26 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={{ marginTop: space(6) }}>
       <Text style={[styles.muted, { paddingHorizontal: space(4), marginBottom: space(2), marginTop: space(4), fontSize: 14, fontWeight: '600', color: colors.text }]}>{title}</Text>
-      <View style={{ borderTopWidth: 1, borderColor: colors.border }}>{children}</View>
+      <View style={{ borderTopWidth: 1, borderColor: colors.line }}>{children}</View>
     </View>
   );
 }
 
+export const APPEARANCE_LABEL = { system: 'Match my phone', light: 'Light', dark: 'Dark' } as const;
+
 export default function Settings() {
   const { session, school, signOut } = useSession();
+  const { appearance } = useAppearance();
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: space(16) }}>
       <Section title="Account">
         <Row label="Edit profile" onPress={() => router.push('/settings/edit-profile')} />
         <Row label="Awards and championships" onPress={() => router.push('/settings/honors')} />
+        <Row label="Friend requests" onPress={() => router.push('/friends')} />
         <Row label="Blocked people" onPress={() => router.push('/settings/blocked')} />
+      </Section>
+      <Section title="Display">
+        <Row label="Appearance" value={APPEARANCE_LABEL[appearance]} onPress={() => router.push('/settings/appearance')} />
       </Section>
       <Section title="Help and legal">
         <Row label="Contact us" onPress={() => router.push('/contact')} />

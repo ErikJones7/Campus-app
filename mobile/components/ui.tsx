@@ -1,8 +1,8 @@
 import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, View, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Text, TextInput } from '@/components/Text';
-import { colors, radius, radiusLarge, space, tap, T } from '@/constants/theme';
+import { colors, radius, radiusLarge, space, tap, T, themed } from '@/constants/theme';
 
 type IconName = { ios: string; android: string; web: string };
 
@@ -37,6 +37,19 @@ export const icons = {
   note: { ios: 'doc.text', android: 'description', web: 'description' },
   pin: { ios: 'pin', android: 'push_pin', web: 'push_pin' },
   edit: { ios: 'pencil', android: 'edit', web: 'edit' },
+  check: { ios: 'checkmark', android: 'check', web: 'check' },
+  repost: { ios: 'arrow.2.squarepath', android: 'repeat', web: 'repeat' },
+  share: { ios: 'square.and.arrow.up', android: 'share', web: 'share' },
+  addFriend: { ios: 'person.badge.plus', android: 'person_add', web: 'person_add' },
+  friends: { ios: 'person.2', android: 'group', web: 'group' },
+  friendsFill: { ios: 'person.2.fill', android: 'group', web: 'group' },
+  homeFill: { ios: 'house.fill', android: 'home', web: 'home' },
+  sportsFill: { ios: 'sportscourt.fill', android: 'sports_soccer', web: 'sports_soccer' },
+  clubsFill: { ios: 'person.3.fill', android: 'groups', web: 'groups' },
+  classesFill: { ios: 'book.fill', android: 'menu_book', web: 'menu_book' },
+  gradFill: { ios: 'graduationcap.fill', android: 'school', web: 'school' },
+  compose: { ios: 'square.and.pencil', android: 'edit_square', web: 'edit_square' },
+  moon: { ios: 'moon', android: 'dark_mode', web: 'dark_mode' },
 } satisfies Record<string, IconName>;
 
 export type { IconName };
@@ -100,10 +113,27 @@ export function ComposePrompt({ avatar, text, onPress, label }: { avatar: ReactN
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={({ pressed }) => [styles.input, { flexDirection: 'row', alignItems: 'center', gap: space(3), marginHorizontal: space(4), marginVertical: space(3), paddingVertical: space(2), paddingHorizontal: space(3), backgroundColor: pressed ? colors.primarySoft : colors.card }]}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space(3), marginHorizontal: space(4), marginVertical: space(3), minHeight: 48, paddingVertical: space(2), paddingHorizontal: space(3), borderRadius: 999, backgroundColor: pressed ? colors.primarySoft : colors.surface })}>
       {avatar}
       <Text style={{ color: colors.muted, fontSize: 16, flex: 1 }} numberOfLines={1}>{text}</Text>
       <Icon name={icons.edit} size={18} color={colors.primary} />
+    </Pressable>
+  );
+}
+
+// Floating post button, bottom right, like most social apps.
+export function ComposeButton({ onPress, label = 'Write a post' }: { onPress: () => void; label?: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        position: 'absolute', right: space(4), bottom: space(5), width: 56, height: 56, borderRadius: 28,
+        backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.94 : 1 }],
+        shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 4,
+      })}>
+      <Icon name={icons.plus} size={26} color={colors.accentText} />
     </Pressable>
   );
 }
@@ -231,7 +261,7 @@ export function Chip({ label, onPress, selected, icon }: { label: string; onPres
   );
 }
 
-export const styles = StyleSheet.create({
+export const styles = themed(() => ({
   screen: { flex: 1, backgroundColor: colors.bg },
   button: { minHeight: 48, paddingHorizontal: space(5), borderRadius: radius, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 16, fontWeight: '600' },
@@ -241,11 +271,11 @@ export const styles = StyleSheet.create({
   card: { backgroundColor: colors.card, borderRadius: radius, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   row: { paddingHorizontal: space(4), paddingVertical: space(4), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   error: { color: colors.danger, marginBottom: space(3), fontSize: 14 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
+  backdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: radiusLarge, borderTopRightRadius: radiusLarge, paddingBottom: space(8), paddingTop: space(2) },
   sheetTitle: { textAlign: 'center', color: colors.muted, paddingVertical: space(3), fontSize: 13 },
   sheetRow: { minHeight: 52, justifyContent: 'center', paddingHorizontal: space(6) },
-  h1: T.title,
-  body: T.body,
+  h1: { ...T.title },
+  body: { ...T.body },
   muted: { fontSize: 14, lineHeight: 20, color: colors.muted },
-});
+}) satisfies Record<string, ViewStyle | TextStyle>);

@@ -42,6 +42,16 @@ Plan: https://claude.ai/artifact/YKWfqTt85gY2ehHEp8pUA2
 - Rules: sentence case, no all-caps labels or badges, open rows instead of stacked cards, apricot only for what's selected or the main action.
 - Checked with Taste Skill's page check (no findings), Vercel's web interface guidelines, and axe-core accessibility scans (no violations).
 
+## Social redesign (after the UI revamp)
+
+- Feed laid out like a timeline app: profile picture on the left, name, @handle and time on one line, then the text, an optional photo, and reply / repost / like / share. Text first; photos only when a post has one.
+- Home has two tabs: **Campus** (every school-wide post) and **Friends** (your friends' posts and reposts, plus the clubs, teams and classes you're in), with a slim bubble row for today's game, your teams and clubs, your class, and Ideas (suggestions).
+- **Friends, not followers**: requests must be accepted, either side can unfriend, and blocking ends the friendship and any request. Profiles show friend counts and mutual friends. A Friends screen has requests, your friends, and Find people.
+- **Reposts** of school-wide posts (page posts and private class-year posts can't be reposted).
+- **@handles**: made from the name automatically, editable, unique per school.
+- **Dark mode**: Settings > Appearance offers Match my phone (default), Light, or Dark. Both palettes live in `mobile/constants/theme.ts`; every text pair passes WCAG AA in both.
+- Database: `supabase/migrations/20261220000012_social.sql`. Checks: `supabase/tests/social_checks.sql` (26 checks).
+
 ## Agent skills
 
 `skills-lock.json` pins Taste Skill, Vercel's web-design-guidelines, and the Strix security-testing skills. Restore them with `npx skills install`. They are not applied to the app yet.

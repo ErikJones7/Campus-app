@@ -19,6 +19,7 @@ export type Profile = {
   pronouns: string | null;
   pinned_post_id: string | null;
   honors_visibility: 'school' | 'year';
+  handle: string | null;
 };
 
 export type School = {
@@ -43,9 +44,15 @@ export type Post = {
   created_at: string;
   group_id: string | null;
   kind: PostKind;
-  author?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'role' | 'class_year'> | null;
-  group?: Pick<Group, 'id' | 'name' | 'kind'> | null;
+  repost_count: number;
+  author?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'role' | 'class_year' | 'handle'> | null;
+  group?: Pick<Group, 'id' | 'name' | 'kind' | 'avatar_path' | 'verified'> | null;
+  // Set when the post shows up in a timeline because someone reposted it.
+  reposted_by?: Pick<Profile, 'id' | 'display_name'> | null;
 };
+
+export type FriendStatus = 'self' | 'friends' | 'requested' | 'incoming' | 'none';
+export type ProfileSocial = { status: FriendStatus; friends: number; mutual: number };
 
 export type PostKind = 'post' | 'question' | 'note' | 'announcement';
 
@@ -56,7 +63,7 @@ export type Comment = {
   body: string;
   hidden: boolean;
   created_at: string;
-  author?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'role'> | null;
+  author?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'role' | 'handle'> | null;
 };
 
 export type SuggestionStatus = 'open' | 'taken' | 'responded' | 'done' | 'declined';
@@ -109,7 +116,7 @@ export type Membership = {
   title: string | null;
   joined_at: string;
   profile?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'class_year'> | null;
-  group?: Pick<Group, 'id' | 'name' | 'kind' | 'sport' | 'code' | 'verified'> | null;
+  group?: Pick<Group, 'id' | 'name' | 'kind' | 'sport' | 'code' | 'verified' | 'avatar_path'> | null;
 };
 
 export type GameStatus = 'scheduled' | 'live' | 'final' | 'postponed' | 'canceled';

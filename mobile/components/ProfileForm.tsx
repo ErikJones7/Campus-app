@@ -16,6 +16,7 @@ import { Button, Chip, ErrorText, Field, styles } from './ui';
 export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; onSaved?: () => void }) {
   const { profile, school, refreshProfile, signOut } = useSession();
   const [name, setName] = useState(profile?.display_name ?? '');
+  const [handle, setHandle] = useState(profile?.handle ?? '');
   const [year, setYear] = useState(profile?.class_year ? String(profile.class_year) : '');
   const [major, setMajor] = useState(profile?.major ?? '');
   const [bio, setBio] = useState(profile?.bio ?? '');
@@ -48,12 +49,15 @@ export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; on
   async function save() {
     setError(null);
     if (name.trim().length < 2) return setError('Enter your name as classmates know you.');
+    const h = handle.trim().replace(/^@/, '');
+    if (h && !/^[a-z0-9_]{3,20}$/.test(h)) return setError('Handles use 3 to 20 lowercase letters, numbers or underscores.');
     const y = year ? Number(year) : null;
     if (year && (!Number.isInteger(y) || y! < 1990 || y! > 2100)) return setError('Class year should look like 2028.');
     if (mode === 'onboarding' && !agreed) return setError('Agree to the Terms and Community Guidelines to continue.');
     setBusy(true);
     const update: Record<string, unknown> = {
       display_name: name.trim(),
+      ...(handle.trim() ? { handle: handle.trim().replace(/^@/, '').toLowerCase() } : {}),
       major: major.trim() || null,
       bio: bio.trim() || null,
       avatar_path: avatar,
@@ -110,6 +114,16 @@ export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; on
         <Text style={{ color: colors.primary, marginTop: space(2) }}>{avatar ? 'Change photo' : 'Add a photo'}</Text>
       </Pressable>
       <Field label="Name" value={name} onChangeText={setName} placeholder="First and last name" maxLength={60} />
+      <Field
+        label="Handle"
+        value={handle}
+        onChangeText={(t) => setHandle(t.replace(/[^a-zA-Z0-9_@]/g, '').toLowerCase())}
+        placeholder={profile ? 'yourname' : 'Leave blank to make one from your name'}
+        hint="Shown as @handle. 3 to 20 letters, numbers or underscores."
+        autoCapitalize="none"
+        autoCorrect={false}
+        maxLength={21}
+      />
       <Field
         label="Class year"
         value={year}

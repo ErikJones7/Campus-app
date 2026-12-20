@@ -2,10 +2,11 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import { Text } from '@/components/Text';
-import { Button, Chip, ErrorText, Field, Icon, icons, styles } from '@/components/ui';
-import { colors, space } from '@/constants/theme';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Text, TextInput } from '@/components/Text';
+import { Avatar } from '@/components/Avatar';
+import { Button, Chip, ErrorText, Icon, icons, styles } from '@/components/ui';
+import { colors, radius, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { uploadImage } from '@/lib/images';
 import { useSession } from '@/lib/session';
@@ -52,41 +53,71 @@ export default function Compose() {
     }
   }
 
+  const placeholder =
+    kind === 'question' ? 'Do we have a test tomorrow?' : kind === 'note' ? 'Share notes. Add photos of your notes below.' : params.groupName ? 'Write something…' : 'What’s happening?';
+  const audience = params.groupName
+    ? params.groupKind === 'year'
+      ? `${params.groupName} · only your class year`
+      : params.groupName
+    : `${school?.short_name || school?.name || 'Your school'} · everyone at your school`;
+
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={{ padding: space(5) }} keyboardShouldPersistTaps="handled">
-      {params.groupName ? <Stack.Screen options={{ title: `Post to ${params.groupName}` }} /> : null}
-      <Text style={[styles.muted, { marginBottom: space(3) }]}>
-        {params.groupName
-          ? params.groupKind === 'year'
-            ? `Posting to ${params.groupName}. Only your class year can see it.`
-            : `Posting to ${params.groupName}. Students at your school can see it.`
-          : `Posting to ${school?.name}. Only students at your school will see it.`}
-      </Text>
-      {kinds.length > 1 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginBottom: space(3) }}>
-          {kinds.map((k) => (
-            <Chip key={k.key} label={k.label} selected={kind === k.key} onPress={() => setKind(k.key)} />
-          ))}
-        </View>
-      ) : null}
-      <Field value={body} onChangeText={setBody} placeholder={kind === 'question' ? 'Do we have a test tomorrow?' : kind === 'note' ? 'Share notes. Add photos of your notes below.' : params.groupName ? 'Write something' : "What's happening on campus?"} multiline maxLength={5000} autoFocus style={{ minHeight: 140 }} />
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginBottom: space(4) }}>
-        {images.map((img, i) => (
-          <View key={img.uri}>
-            <Image source={{ uri: img.uri }} style={{ width: 80, height: 80, borderRadius: 8 }} />
-            <Pressable accessibilityRole="button" accessibilityLabel="Remove photo" onPress={() => setImages(images.filter((_, j) => j !== i))} style={{ position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, padding: 2 }}>
-              <Icon name={icons.close} size={14} color="#fff" />
-            </Pressable>
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={60}>
+      <Stack.Screen
+        options={{
+          title: params.groupName ? `Post to ${params.groupName}` : 'New post',
+          headerRight: () => (
+            <Button title="Post" onPress={post} loading={busy} disabled={!body.trim() && !images.length} style={{ minHeight: 36, paddingHorizontal: space(5), borderRadius: 999 }} />
+          ),
+        }}
+      />
+      <ScrollView contentContainerStyle={{ padding: space(4) }} keyboardShouldPersistTaps="handled">
+        <View style={{ flexDirection: 'row', gap: space(3) }}>
+          <Avatar path={profile?.avatar_path} name={profile?.display_name} size={40} />
+          <View style={{ flex: 1 }}>
+            <View style={{ alignSelf: 'flex-start', borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: space(3), paddingVertical: space(1), marginBottom: space(2) }}>
+              <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>{audience}</Text>
+            </View>
+            {kinds.length > 1 ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginBottom: space(2) }}>
+                {kinds.map((k) => (
+                  <Chip key={k.key} label={k.label} selected={kind === k.key} onPress={() => setKind(k.key)} />
+                ))}
+              </View>
+            ) : null}
+            <TextInput
+              value={body}
+              onChangeText={setBody}
+              placeholder={placeholder}
+              placeholderTextColor={colors.muted}
+              accessibilityLabel="Post text"
+              multiline
+              maxLength={5000}
+              autoFocus
+              style={{ fontSize: 19, lineHeight: 26, color: colors.text, minHeight: 120, textAlignVertical: 'top', paddingTop: 0 , outlineWidth: 0 }}
+            />
+            {images.length ? (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginTop: space(3) }}>
+                {images.map((img, i) => (
+                  <View key={img.uri}>
+                    <Image source={{ uri: img.uri }} accessibilityLabel={`Selected photo ${i + 1}`} style={{ width: 96, height: 96, borderRadius: radius }} />
+                    <Pressable accessibilityRole="button" accessibilityLabel="Remove photo" onPress={() => setImages(images.filter((_, j) => j !== i))} style={{ position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name={icons.close} size={14} color="#fff" />
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+            <ErrorText>{error}</ErrorText>
           </View>
-        ))}
-        {images.length < 4 ? (
-          <Pressable accessibilityRole="button" onPress={pick} accessibilityLabel="Add photos" style={{ width: 80, height: 80, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name={icons.photo} color={colors.muted} />
-          </Pressable>
-        ) : null}
+        </View>
+      </ScrollView>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space(3), paddingVertical: space(1), borderTopWidth: 1, borderTopColor: colors.line }}>
+        <Pressable accessibilityRole="button" onPress={pick} disabled={images.length >= 4} accessibilityLabel={images.length >= 4 ? 'Photo limit reached' : 'Add photos'} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: images.length >= 4 ? 0.4 : 1 }}>
+          <Icon name={icons.photo} color={colors.primary} />
+        </Pressable>
+        <Text style={{ color: body.length > 4800 ? colors.warning : colors.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>{body.length ? `${body.length} / 5000` : ''}</Text>
       </View>
-      <ErrorText>{error}</ErrorText>
-      <Button title="Post" onPress={post} loading={busy} />
-    </ScrollView>
+    </KeyboardAvoidingView>
   );
 }

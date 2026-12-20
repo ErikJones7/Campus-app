@@ -2,14 +2,13 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
-import { Feed } from '@/components/Feed';
-import { ProfileHeader } from '@/components/ProfileHeader';
-import { ActionSheet, Confirm, Empty, Icon, icons, styles, type SheetAction } from '@/components/ui';
+import { ProfileView } from '@/components/ProfileHeader';
+import { ActionSheet, Button, Confirm, Empty, Icon, icons, styles, type SheetAction } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { isModerator, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
-import type { Profile } from '@/lib/types';
+import type { FriendStatus, Profile } from '@/lib/types';
 
 export default function UserProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,11 +18,35 @@ export default function UserProfile() {
   const [menu, setMenu] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [status, setStatus] = useState<FriendStatus | null>(null);
+  const [confirmUnfriend, setConfirmUnfriend] = useState(false);
+  const [key, setKey] = useState(0);
 
   async function load() {
     const { data } = await supabase.from('profiles').select('*').eq('id', id).maybeSingle();
     if (!data) setMissing(true);
     else setP(data as Profile);
+    const { data: soc } = await supabase.rpc('profile_social', { p_user: id });
+    setStatus((soc as { status: FriendStatus } | null)?.status ?? null);
+    setKey((k) => k + 1);
+  }
+
+  async function friendAction() {
+    const { error } =
+      status === 'none' ? await supabase.rpc('send_friend_request', { p_to: id })
+      : status === 'requested' ? await supabase.rpc('cancel_friend_request', { p_to: id })
+      : status === 'incoming' ? await supabase.rpc('respond_friend_request', { p_from: id, p_accept: true })
+      : { error: null };
+    if (status === 'friends') return setConfirmUnfriend(true);
+    if (error) setNote(friendlyError(error));
+    load();
+  }
+
+  async function unfriend() {
+    setConfirmUnfriend(false);
+    const { error } = await supabase.rpc('unfriend', { p_other: id });
+    if (error) setNote(friendlyError(error));
+    load();
   }
 
   useEffect(() => {
@@ -48,6 +71,7 @@ export default function UserProfile() {
   if (missing) return <Empty title="This profile isn't available" />;
   if (!p) return null;
 
+  const friendLabel = { none: 'Add friend', requested: 'Requested', incoming: 'Accept request', friends: 'Friends', self: '' }[status ?? 'none'];
   const actions: SheetAction[] = [
     { label: 'Report profile', onPress: () => router.push({ pathname: '/report', params: { type: 'profile', id } }) },
     { label: `Block ${p.display_name}`, destructive: true, onPress: () => setConfirmBlock(true) },
@@ -66,35 +90,52 @@ export default function UserProfile() {
           title: p.display_name,
           headerRight: () => (
             <Pressable accessibilityRole="button" accessibilityLabel="Profile options" hitSlop={12} onPress={() => setMenu(true)}>
-              <Icon name={icons.more} color={colors.primary} />
+              <Icon name={icons.more} color={colors.text} />
             </Pressable>
           ),
         }}
       />
-      <Feed
-        authorId={id}
-        showGroup
-        emptyTitle="No posts yet"
-        header={
-          <View>
-            <ProfileHeader p={p} schoolName={school?.name}>
+      <ProfileView
+        p={p}
+        schoolName={school?.name}
+        refreshKey={key}
+        actions={
+          status && status !== 'self' ? (
+            <Button
+              title={friendLabel}
+              kind={status === 'none' || status === 'incoming' ? 'primary' : 'secondary'}
+              onPress={friendAction}
+              style={{ minHeight: 36, paddingHorizontal: space(4), borderRadius: 999 }}
+            />
+          ) : null
+        }
+        notice={
+          <>
             {p.muted_until && new Date(p.muted_until) > new Date() && isModerator(me) ? (
-              <Text style={{ textAlign: 'center', color: colors.warning, marginBottom: space(2) }}>Muted until {new Date(p.muted_until).toLocaleString()}</Text>
+              <Text style={{ color: colors.warning, marginTop: space(2) }}>Muted until {new Date(p.muted_until).toLocaleString()}</Text>
             ) : null}
-            {note ? <Text style={{ textAlign: 'center', color: colors.muted, marginBottom: space(2) }}>{note}</Text> : null}
-            </ProfileHeader>
-          </View>
+            {note ? <Text style={{ color: colors.muted, marginTop: space(2) }}>{note}</Text> : null}
+          </>
         }
       />
       <ActionSheet visible={menu} onClose={() => setMenu(false)} actions={actions} />
       <Confirm
         visible={confirmBlock}
         title={`Block ${p.display_name}?`}
-        body="You won't see each other's posts, comments, suggestions or profiles. They aren't told. You can unblock in Settings."
+        body="You won't see each other's posts, comments, suggestions or profiles, and you'll stop being friends. They aren't told. You can unblock in Settings."
         confirmLabel="Block"
         destructive
         onCancel={() => setConfirmBlock(false)}
         onConfirm={block}
+      />
+      <Confirm
+        visible={confirmUnfriend}
+        title={`Unfriend ${p.display_name}?`}
+        body="They aren't told. You can add each other again later."
+        confirmLabel="Unfriend"
+        destructive
+        onCancel={() => setConfirmUnfriend(false)}
+        onConfirm={unfriend}
       />
     </View>
   );

@@ -10,11 +10,12 @@ import { Icon, icons } from './ui';
 
 const KIND_ICON: Record<GroupKind, typeof icons.home> = { class: icons.classes, club: icons.clubs, team: icons.sports, year: icons.grad };
 
-export function GroupAvatar({ group, size = 44 }: { group: Pick<Group, 'kind' | 'avatar_path' | 'name' | 'code'>; size?: number }) {
+export function GroupAvatar({ group, size = 44, round }: { group: Pick<Group, 'kind' | 'avatar_path' | 'name' | 'code'>; size?: number; round?: boolean }) {
   const [url] = useSignedUrls('avatars', [group.avatar_path]);
-  if (url) return <Image source={{ uri: url }} style={{ width: size, height: size, borderRadius: size * 0.28 }} contentFit="cover" />;
+  const r = round ? size / 2 : size * 0.28;
+  if (url) return <Image source={{ uri: url }} accessibilityLabel={`${group.name} picture`} style={{ width: size, height: size, borderRadius: r }} contentFit="cover" />;
   return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: group.kind === 'team' ? colors.accentSoft : colors.chip, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size, borderRadius: r, backgroundColor: group.kind === 'team' ? colors.accentSoft : colors.chip, alignItems: 'center', justifyContent: 'center' }}>
       <Icon name={KIND_ICON[group.kind]} size={size * 0.5} color={group.kind === 'team' ? colors.accentText : colors.primary} />
     </View>
   );
@@ -22,7 +23,7 @@ export function GroupAvatar({ group, size = 44 }: { group: Pick<Group, 'kind' | 
 
 export function Banner({ path, height = 140, color = colors.primary }: { path?: string | null; height?: number; color?: string }) {
   const [url] = useSignedUrls('avatars', [path]);
-  if (url) return <Image source={{ uri: url }} style={{ width: '100%', height }} contentFit="cover" accessibilityIgnoresInvertColors />;
+  if (url) return <Image source={{ uri: url }} alt="Banner" accessibilityLabel="Banner" style={{ width: '100%', height }} contentFit="cover" accessibilityIgnoresInvertColors />;
   // No banner yet: a two-tone band in the accent color.
   return (
     <View style={{ width: '100%', height, backgroundColor: color, overflow: 'hidden' }}>

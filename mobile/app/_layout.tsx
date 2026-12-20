@@ -1,4 +1,4 @@
-import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold } from '@expo-google-fonts/figtree';
@@ -7,21 +7,28 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { colors, fonts } from '@/constants/theme';
+import { AppearanceProvider } from '@/lib/appearance';
 import { SessionProvider, useSession } from '@/lib/session';
 
 export { ErrorBoundary } from 'expo-router';
 
 SplashScreen.preventAutoHideAsync();
 
-const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: colors.bg, primary: colors.primary } };
-
 export default function RootLayout() {
   return (
     <SessionProvider>
-      <ThemeProvider value={theme}>
-        <StatusBar style="dark" />
-        <RootStack />
-      </ThemeProvider>
+      <AppearanceProvider>
+        {(scheme) => {
+          const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
+          const theme = { ...base, colors: { ...base.colors, background: colors.bg, card: colors.bg, text: colors.text, border: colors.line, primary: colors.primary } };
+          return (
+            <ThemeProvider value={theme} key={scheme}>
+              <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+              <RootStack />
+            </ThemeProvider>
+          );
+        }}
+      </AppearanceProvider>
     </SessionProvider>
   );
 }
@@ -57,6 +64,8 @@ function RootStack() {
         <Stack.Screen name="settings/index" options={{ title: 'Settings' }} />
         <Stack.Screen name="settings/edit-profile" options={{ title: 'Edit profile' }} />
         <Stack.Screen name="settings/blocked" options={{ title: 'Blocked people' }} />
+        <Stack.Screen name="settings/appearance" options={{ title: 'Appearance' }} />
+        <Stack.Screen name="friends" options={{ title: 'Friends' }} />
         <Stack.Screen name="settings/delete-account" options={{ title: 'Delete account' }} />
         <Stack.Screen name="settings/honors" options={{ title: 'Awards and championships' }} />
         <Stack.Screen name="settings/class-year" options={{ title: 'Correct class year', presentation: 'modal' }} />

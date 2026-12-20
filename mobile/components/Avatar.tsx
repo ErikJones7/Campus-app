@@ -14,7 +14,7 @@ export function Avatar({ path, name, size = 40, anonymous }: { path?: string | n
         .join('')
         .slice(0, 2)
         .toUpperCase();
-  if (url) return <Image source={{ uri: url }} style={{ width: size, height: size, borderRadius: size / 2 }} contentFit="cover" />;
+  if (url) return <Image source={{ uri: url }} accessibilityLabel={name ? `${name}'s profile picture` : 'Profile picture'} style={{ width: size, height: size, borderRadius: size / 2 }} contentFit="cover" />;
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: anonymous ? colors.muted : colors.chip, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={{ color: anonymous ? '#fff' : colors.primary, fontWeight: '700', fontSize: size * 0.38 }}>{initials}</Text>

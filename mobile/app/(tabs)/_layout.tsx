@@ -1,47 +1,87 @@
-import { router, Tabs } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { router, Tabs, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { Avatar } from '@/components/Avatar';
+import { Text } from '@/components/Text';
 import { Icon, icons } from '@/components/ui';
+import { APP_NAME } from '@/constants/config';
 import { colors, fonts, space } from '@/constants/theme';
 import { isModerator, useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
 
-// Five tabs (Apple's guidelines suggest 3 to 5). Profile sits top-left, moderation top-right.
+function Wordmark() {
+  return (
+    <View accessible accessibilityRole="header" accessibilityLabel={APP_NAME} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+      <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accent }} />
+      <Text style={{ fontFamily: fonts.display[700], fontSize: 22, lineHeight: 26, color: colors.primary }}>{APP_NAME.toLowerCase()}</Text>
+    </View>
+  );
+}
+
+// Five tabs, icons only, like most social apps. Profile picture top left, friend requests
+// (and moderation for ambassadors) top right.
 export default function TabLayout() {
-  const { profile, school } = useSession();
-  const yearLabel = profile?.class_year ? `Class of '${String(profile.class_year).slice(2)}` : 'My Class';
+  const { profile } = useSession();
+  const [requests, setRequests] = useState(0);
+  const yearLabel = profile?.class_year ? `Class of '${String(profile.class_year).slice(2)}` : 'My class';
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!profile) return;
+      supabase
+        .from('friend_requests')
+        .select('from_id', { count: 'exact', head: true })
+        .eq('to_id', profile.id)
+        .then(({ count }) => setRequests(count ?? 0));
+    }, [profile]),
+  );
+
+  const tabIcon = (outline: typeof icons.home, fill: typeof icons.home) =>
+    ({ color, focused }: { color: unknown; focused: boolean }) => <Icon name={focused ? fill : outline} size={25} color={String(color)} />;
+
   return (
     <Tabs
       screenOptions={{
         headerStyle: { backgroundColor: colors.bg },
         headerShadowVisible: false,
-        headerTitleStyle: { color: colors.text, fontFamily: fonts.text[600], fontSize: 17 },
+        headerTitleStyle: { color: colors.text, fontFamily: fonts.display[700], fontSize: 20 },
         headerTitleAlign: 'center',
-        tabBarStyle: { backgroundColor: colors.tabBar, borderTopWidth: 0 },
+        tabBarShowLabel: false,
+        tabBarStyle: { backgroundColor: colors.tabBar, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
         tabBarActiveTintColor: colors.tabActive,
         tabBarInactiveTintColor: colors.tabInactive,
-        tabBarLabelStyle: { fontFamily: fonts.text[600], fontSize: 11 },
         headerLeft: () => (
           <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push('/me')} style={{ marginLeft: space(4), minWidth: 44, minHeight: 44, justifyContent: 'center' }} hitSlop={6}>
             <Avatar path={profile?.avatar_path} name={profile?.display_name} size={32} />
           </Pressable>
         ),
-        headerRight: () =>
-          isModerator(profile) ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Moderation" onPress={() => router.push('/moderation')} style={{ marginRight: space(3), minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }} hitSlop={6}>
-              <Icon name={icons.shield} color={colors.primary} />
+        headerRight: () => (
+          <View style={{ flexDirection: 'row', marginRight: space(2) }}>
+            {isModerator(profile) ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Moderation" onPress={() => router.push('/moderation')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={icons.shield} color={colors.text} />
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={requests ? `Friends, ${requests} new request${requests === 1 ? '' : 's'}` : 'Friends'}
+              onPress={() => router.push('/friends')}
+              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={icons.friends} color={colors.text} />
+              {requests ? (
+                <View style={{ position: 'absolute', top: 6, right: 4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.accent, alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: colors.accentText, fontSize: 11, fontWeight: '700' }}>{requests > 9 ? '9+' : requests}</Text>
+                </View>
+              ) : null}
             </Pressable>
-          ) : (
-            <View style={{ width: space(4) }} />
-          ),
+          </View>
+        ),
       }}>
-      <Tabs.Screen
-        name="index"
-        options={{ title: school?.short_name || school?.name || 'Home', headerTitle: '', tabBarLabel: 'Home', tabBarIcon: ({ color }) => <Icon name={icons.home} color={String(color)} /> }}
-      />
-      <Tabs.Screen name="sports" options={{ title: 'Sports', tabBarIcon: ({ color }) => <Icon name={icons.sports} color={String(color)} /> }} />
-      <Tabs.Screen name="clubs" options={{ title: 'Clubs', tabBarIcon: ({ color }) => <Icon name={icons.clubs} color={String(color)} /> }} />
-      <Tabs.Screen name="classes" options={{ title: 'Classes', tabBarIcon: ({ color }) => <Icon name={icons.classes} color={String(color)} /> }} />
-      <Tabs.Screen name="year" options={{ title: yearLabel, tabBarLabel: yearLabel, tabBarIcon: ({ color }) => <Icon name={icons.grad} color={String(color)} /> }} />
+      <Tabs.Screen name="index" options={{ title: 'Home', headerTitle: () => <Wordmark />, tabBarAccessibilityLabel: 'Home', tabBarIcon: tabIcon(icons.home, icons.homeFill) }} />
+      <Tabs.Screen name="sports" options={{ title: 'Sports', tabBarAccessibilityLabel: 'Sports', tabBarIcon: tabIcon(icons.sports, icons.sportsFill) }} />
+      <Tabs.Screen name="clubs" options={{ title: 'Clubs', tabBarAccessibilityLabel: 'Clubs', tabBarIcon: tabIcon(icons.clubs, icons.clubsFill) }} />
+      <Tabs.Screen name="classes" options={{ title: 'Classes', tabBarAccessibilityLabel: 'Classes', tabBarIcon: tabIcon(icons.classes, icons.classesFill) }} />
+      <Tabs.Screen name="year" options={{ title: yearLabel, tabBarAccessibilityLabel: yearLabel, tabBarIcon: tabIcon(icons.grad, icons.gradFill) }} />
     </Tabs>
   );
 }
