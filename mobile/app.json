@@ -34,7 +34,36 @@
           "backgroundColor": "#ffffff"
         }
       ],
-      "expo-image"
+      "expo-image",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Campus uses the camera so you can take photos and videos for posts, stories and your profile.",
+          "microphonePermission": "Campus uses the microphone to record sound with videos you post.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Campus lets you choose photos and videos from your library to post or use as your profile picture.",
+          "cameraPermission": "Campus uses the camera so you can take photos and videos for posts, stories and your profile.",
+          "microphonePermission": "Campus uses the microphone to record sound with videos you post."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Campus shows your most recent photo on the add-photo button and lets you choose photos and videos to post.",
+          "savePhotosPermission": "Campus can save stories you make to your photo library.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": [
+            "photo",
+            "video"
+          ]
+        }
+      ],
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true
