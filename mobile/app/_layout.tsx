@@ -36,7 +36,7 @@ function RootStack() {
   const ready = signedIn && profile!.onboarded && !profile!.banned_at;
 
   return (
-    <Stack screenOptions={{ headerBackTitle: 'Back', headerTintColor: colors.primary, headerTitleStyle: { color: colors.text } }}>
+    <Stack screenOptions={{ headerBackTitle: 'Back', headerTintColor: colors.primary, headerTitleStyle: { color: colors.text }, headerStyle: { backgroundColor: colors.bg }, headerShadowVisible: false }}>
       <Stack.Protected guard={ready}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="compose" options={{ presentation: 'modal', title: 'New post' }} />
@@ -49,6 +49,19 @@ function RootStack() {
         <Stack.Screen name="settings/edit-profile" options={{ title: 'Edit profile' }} />
         <Stack.Screen name="settings/blocked" options={{ title: 'Blocked people' }} />
         <Stack.Screen name="settings/delete-account" options={{ title: 'Delete account' }} />
+        <Stack.Screen name="settings/honors" options={{ title: 'Awards and championships' }} />
+        <Stack.Screen name="settings/class-year" options={{ title: 'Correct class year', presentation: 'modal' }} />
+        <Stack.Screen name="me" options={{ title: 'Profile' }} />
+        <Stack.Screen name="suggestions" options={{ title: 'Suggestions' }} />
+        <Stack.Screen name="moderation" options={{ title: 'Moderation' }} />
+        <Stack.Screen name="verify-honors" options={{ title: 'Verify awards' }} />
+        <Stack.Screen name="group/[id]" options={{ title: '' }} />
+        <Stack.Screen name="group/new" options={{ presentation: 'modal', title: 'New page' }} />
+        <Stack.Screen name="group/edit" options={{ presentation: 'modal', title: 'Edit page' }} />
+        <Stack.Screen name="group/merge" options={{ title: 'Merge page' }} />
+        <Stack.Screen name="group/lead" options={{ presentation: 'modal', title: 'Leader request' }} />
+        <Stack.Screen name="group/member-title" options={{ presentation: 'modal', title: 'Title' }} />
+        <Stack.Screen name="game/edit" options={{ presentation: 'modal', title: 'Game' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />

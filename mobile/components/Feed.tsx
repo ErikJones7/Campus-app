@@ -3,12 +3,14 @@ import { useCallback, useState, type ReactElement } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl } from 'react-native';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
-import { loadPosts } from '@/lib/feed';
+import { loadPosts, type FeedScope } from '@/lib/feed';
 import type { Post } from '@/lib/types';
 import { PostCard } from './PostCard';
 import { Empty, ErrorText } from './ui';
 
-export function Feed({ authorId, header, emptyTitle, emptyBody }: { authorId?: string; header?: ReactElement; emptyTitle: string; emptyBody?: string }) {
+export function Feed({ authorId, groupId, schoolFeed, canManage, showGroup, header, emptyTitle, emptyBody, reloadKey }: FeedScope & {
+  canManage?: boolean; showGroup?: boolean; header?: ReactElement; emptyTitle: string; emptyBody?: string; reloadKey?: unknown;
+}) {
   const [posts, setPosts] = useState<Post[]>([]);
   const [liked, setLiked] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -19,7 +21,7 @@ export function Feed({ authorId, header, emptyTitle, emptyBody }: { authorId?: s
 
   const refresh = useCallback(async () => {
     try {
-      const r = await loadPosts({ authorId });
+      const r = await loadPosts({ authorId, groupId, schoolFeed });
       setPosts(r.posts);
       setLiked(r.liked);
       setMore(r.posts.length === 20);
@@ -31,7 +33,8 @@ export function Feed({ authorId, header, emptyTitle, emptyBody }: { authorId?: s
       setLoading(false);
       setRefreshing(false);
     }
-  }, [authorId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authorId, groupId, schoolFeed, reloadKey]);
 
   useFocusEffect(
     useCallback(() => {
@@ -41,7 +44,7 @@ export function Feed({ authorId, header, emptyTitle, emptyBody }: { authorId?: s
 
   async function loadMore() {
     if (!more || !posts.length) return;
-    const r = await loadPosts({ authorId, before: posts[posts.length - 1].created_at });
+    const r = await loadPosts({ authorId, groupId, schoolFeed, before: posts[posts.length - 1].created_at });
     setPosts((p) => [...p, ...r.posts.filter((n) => !p.some((o) => o.id === n.id))]);
     setLiked((s) => new Set([...s, ...r.liked]));
     setMore(r.posts.length === 20);
@@ -51,7 +54,7 @@ export function Feed({ authorId, header, emptyTitle, emptyBody }: { authorId?: s
     <FlatList
       data={posts}
       keyExtractor={(p) => `${p.id}-${version}`}
-      renderItem={({ item }) => <PostCard post={item} liked={liked.has(item.id)} onChanged={refresh} />}
+      renderItem={({ item }) => <PostCard post={item} liked={liked.has(item.id)} onChanged={refresh} canManage={canManage} showGroup={showGroup} />}
       ListHeaderComponent={
         <>
           {header}

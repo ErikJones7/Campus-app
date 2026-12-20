@@ -7,7 +7,7 @@ export default function Contact() {
     <div className="mx-auto max-w-3xl px-5 py-14 prose-page">
       <h1 className="text-3xl font-bold mb-6">Contact {APP_NAME}</h1>
       <p>
-        Email <a className="text-blue-700 underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> for safety concerns,
+        Email <a className="text-[#1F4D3A] underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> for safety concerns,
         ban appeals, account or data requests, press, or anything else. We reply within 24 hours.
       </p>
       <p>To report a specific post, comment, suggestion or profile, use the report option on it inside the app so moderators see it right away.</p>

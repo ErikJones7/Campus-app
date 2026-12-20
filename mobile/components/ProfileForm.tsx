@@ -3,13 +3,14 @@ import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { TERMS_URL } from '@/constants/config';
-import { colors, space } from '@/constants/theme';
+import { accents, colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { uploadImage } from '@/lib/images';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { Avatar } from './Avatar';
-import { Button, ErrorText, Field, styles } from './ui';
+import { Banner } from './Pages';
+import { Button, Chip, ErrorText, Field, styles } from './ui';
 
 export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; onSaved?: () => void }) {
   const { profile, school, refreshProfile, signOut } = useSession();
@@ -18,17 +19,24 @@ export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; on
   const [major, setMajor] = useState(profile?.major ?? '');
   const [bio, setBio] = useState(profile?.bio ?? '');
   const [avatar, setAvatar] = useState<string | null>(profile?.avatar_path ?? null);
+  const [banner, setBanner] = useState<string | null>(profile?.banner_path ?? null);
+  const [accent, setAccent] = useState(profile?.accent ?? 'evergreen');
+  const [hometown, setHometown] = useState(profile?.hometown ?? '');
+  const [pronouns, setPronouns] = useState(profile?.pronouns ?? '');
+  const [honorsVis, setHonorsVis] = useState<'school' | 'year'>(profile?.honors_visibility ?? 'school');
+  const yearLocked = mode === 'edit' && !!profile?.class_year;
   const [agreed, setAgreed] = useState(mode === 'edit');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function pickPhoto() {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7 });
+  async function pickPhoto(which: 'avatar' | 'banner' = 'avatar') {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: which === 'avatar' ? [1, 1] : [3, 1], quality: 0.7 });
     if (res.canceled || !res.assets[0]) return;
     try {
       setBusy(true);
       const path = await uploadImage('avatars', profile!.school_id, profile!.id, res.assets[0].uri, res.assets[0].mimeType);
-      setAvatar(path);
+      if (which === 'avatar') setAvatar(path);
+      else setBanner(path);
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -45,12 +53,21 @@ export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; on
     setBusy(true);
     const update: Record<string, unknown> = {
       display_name: name.trim(),
-      class_year: y,
       major: major.trim() || null,
       bio: bio.trim() || null,
       avatar_path: avatar,
       onboarded: true,
     };
+    if (!yearLocked) update.class_year = y;
+    if (mode === 'edit') {
+      Object.assign(update, {
+        banner_path: banner,
+        accent,
+        hometown: hometown.trim() || null,
+        pronouns: pronouns.trim() || null,
+        honors_visibility: honorsVis,
+      });
+    }
     if (mode === 'onboarding') update.terms_accepted_at = new Date().toISOString();
     const { error } = await supabase.from('profiles').update(update).eq('id', profile!.id);
     setBusy(false);
@@ -74,19 +91,64 @@ export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; on
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: space(6) }} keyboardShouldPersistTaps="handled">
+      {mode === 'edit' ? (
+        <Pressable onPress={() => pickPhoto('banner')} accessibilityLabel="Change banner" style={{ marginHorizontal: -space(6), marginTop: -space(6), marginBottom: space(4) }}>
+          <Banner path={banner} height={110} color={accents[accent as keyof typeof accents] ?? colors.primary} />
+          <Text style={{ position: 'absolute', right: space(3), bottom: space(2), color: '#fff', fontWeight: '700', backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: space(2), paddingVertical: 2, borderRadius: 6 }}>
+            {banner ? 'Change banner' : 'Add a banner'}
+          </Text>
+        </Pressable>
+      ) : null}
       {mode === 'onboarding' ? (
         <Text style={[styles.body, { color: colors.muted, marginBottom: space(6) }]}>
           You're verified as a student at {school?.name ?? 'your school'}. Classmates will see this profile.
         </Text>
       ) : null}
-      <Pressable onPress={pickPhoto} style={{ alignItems: 'center', marginBottom: space(6) }} accessibilityLabel="Change profile photo">
+      <Pressable onPress={() => pickPhoto('avatar')} style={{ alignItems: 'center', marginBottom: space(6) }} accessibilityLabel="Change profile photo">
         <Avatar path={avatar} name={name} size={88} />
         <Text style={{ color: colors.primary, marginTop: space(2) }}>{avatar ? 'Change photo' : 'Add a photo'}</Text>
       </Pressable>
       <Field label="Name" value={name} onChangeText={setName} placeholder="First and last name" maxLength={60} />
-      <Field label="Class year" value={year} onChangeText={(t) => setYear(t.replace(/\D/g, ''))} placeholder="2028" keyboardType="number-pad" maxLength={4} />
+      <Field
+        label="Class year"
+        value={year}
+        onChangeText={(t) => setYear(t.replace(/\D/g, ''))}
+        placeholder="2028"
+        keyboardType="number-pad"
+        maxLength={4}
+        editable={!yearLocked}
+        hint={yearLocked ? 'Your class year decides which graduating-class page you see, so only an ambassador can change it.' : 'This opens your private graduating-class page. You can set it once.'}
+      />
       <Field label="Major" value={major} onChangeText={setMajor} placeholder="Optional" maxLength={80} />
+      {mode === 'edit' ? (
+        <>
+          <Field label="Pronouns" value={pronouns} onChangeText={setPronouns} placeholder="Optional" maxLength={30} />
+          <Field label="Hometown" value={hometown} onChangeText={setHometown} placeholder="Optional" maxLength={60} />
+        </>
+      ) : null}
       <Field label="Bio" value={bio} onChangeText={setBio} placeholder="Optional, up to 300 characters" multiline maxLength={300} />
+      {mode === 'edit' ? (
+        <>
+          <Text style={styles.label}>Profile color</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(3), marginBottom: space(5) }}>
+            {Object.entries(accents).map(([k, c]) => (
+              <Pressable
+                key={k}
+                accessibilityRole="radio"
+                accessibilityLabel={k}
+                accessibilityState={{ selected: accent === k }}
+                onPress={() => setAccent(k)}
+                style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c, borderWidth: accent === k ? 3 : 0, borderColor: colors.accent }}
+              />
+            ))}
+          </View>
+          <Text style={styles.label}>Who sees my awards</Text>
+          <View style={{ flexDirection: 'row', gap: space(2), marginBottom: space(5) }}>
+            <Chip label="Everyone at school" selected={honorsVis === 'school'} onPress={() => setHonorsVis('school')} />
+            <Chip label="My class year only" selected={honorsVis === 'year'} onPress={() => setHonorsVis('year')} />
+          </View>
+        </>
+      ) : null}
       {mode === 'onboarding' ? (
         <Pressable
           accessibilityRole="checkbox"

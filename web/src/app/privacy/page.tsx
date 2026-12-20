@@ -41,7 +41,7 @@ export default function Privacy() {
       <p>{APP_NAME} is for college students 18 and older and is not directed to children.</p>
 
       <h2>Contact</h2>
-      <p>{OPERATOR}. Privacy questions or data requests: <a className="text-blue-700 underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+      <p>{OPERATOR}. Privacy questions or data requests: <a className="text-[#1F4D3A] underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
     </div>
   );
 }

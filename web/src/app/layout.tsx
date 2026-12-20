@@ -14,7 +14,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="antialiased min-h-screen flex flex-col">
         <header className="border-b border-gray-200 bg-white">
           <nav className="mx-auto max-w-5xl px-5 py-4 flex items-center gap-6 text-sm">
-            <Link href="/" className="text-lg font-extrabold text-blue-700">{APP_NAME}</Link>
+            <Link href="/" className="text-lg font-extrabold text-[#1F4D3A]">{APP_NAME}</Link>
             <Link href="/terms/" className="text-gray-600 hover:text-gray-900">Terms</Link>
             <Link href="/privacy/" className="text-gray-600 hover:text-gray-900">Privacy</Link>
             <Link href="/contact/" className="text-gray-600 hover:text-gray-900">Contact</Link>

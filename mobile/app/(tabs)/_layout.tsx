@@ -1,25 +1,47 @@
-import { Tabs } from 'expo-router';
+import { router, Tabs } from 'expo-router';
+import { Pressable, View } from 'react-native';
+import { Avatar } from '@/components/Avatar';
 import { Icon, icons } from '@/components/ui';
-import { colors } from '@/constants/theme';
+import { colors, space } from '@/constants/theme';
 import { isModerator, useSession } from '@/lib/session';
 
+// Five tabs (Apple's guidelines suggest 3 to 5). Profile sits top-left, moderation top-right.
 export default function TabLayout() {
   const { profile, school } = useSession();
+  const yearLabel = profile?.class_year ? `Class of '${String(profile.class_year).slice(2)}` : 'My Class';
   return (
-    <Tabs screenOptions={{ tabBarActiveTintColor: colors.primary, headerTitleStyle: { color: colors.text } }}>
+    <Tabs
+      screenOptions={{
+        headerStyle: { backgroundColor: colors.bg },
+        headerShadowVisible: false,
+        headerTitleStyle: { color: colors.text, fontWeight: '700' },
+        headerTitleAlign: 'center',
+        tabBarStyle: { backgroundColor: colors.tabBar, borderTopWidth: 0 },
+        tabBarActiveTintColor: colors.tabActive,
+        tabBarInactiveTintColor: colors.tabInactive,
+        tabBarLabelStyle: { fontWeight: '600' },
+        headerLeft: () => (
+          <Pressable accessibilityLabel="Your profile" onPress={() => router.push('/me')} style={{ marginLeft: space(4) }} hitSlop={8}>
+            <Avatar path={profile?.avatar_path} name={profile?.display_name} size={32} />
+          </Pressable>
+        ),
+        headerRight: () =>
+          isModerator(profile) ? (
+            <Pressable accessibilityLabel="Moderation" onPress={() => router.push('/moderation')} style={{ marginRight: space(4) }} hitSlop={8}>
+              <Icon name={icons.shield} color={colors.primary} />
+            </Pressable>
+          ) : (
+            <View style={{ width: space(4) }} />
+          ),
+      }}>
       <Tabs.Screen
         name="index"
         options={{ title: school?.short_name || school?.name || 'Home', tabBarLabel: 'Home', tabBarIcon: ({ color }) => <Icon name={icons.home} color={String(color)} /> }}
       />
-      <Tabs.Screen
-        name="suggestions"
-        options={{ title: 'Suggestions', tabBarIcon: ({ color }) => <Icon name={icons.bulb} color={String(color)} /> }}
-      />
-      <Tabs.Screen
-        name="moderation"
-        options={{ title: 'Moderation', href: isModerator(profile) ? undefined : null, tabBarIcon: ({ color }) => <Icon name={icons.shield} color={String(color)} /> }}
-      />
-      <Tabs.Screen name="me" options={{ title: 'Me', tabBarIcon: ({ color }) => <Icon name={icons.person} color={String(color)} /> }} />
+      <Tabs.Screen name="sports" options={{ title: 'Sports', tabBarIcon: ({ color }) => <Icon name={icons.sports} color={String(color)} /> }} />
+      <Tabs.Screen name="clubs" options={{ title: 'Clubs', tabBarIcon: ({ color }) => <Icon name={icons.clubs} color={String(color)} /> }} />
+      <Tabs.Screen name="classes" options={{ title: 'Classes', tabBarIcon: ({ color }) => <Icon name={icons.classes} color={String(color)} /> }} />
+      <Tabs.Screen name="year" options={{ title: yearLabel, tabBarLabel: yearLabel, tabBarIcon: ({ color }) => <Icon name={icons.grad} color={String(color)} /> }} />
     </Tabs>
   );
 }

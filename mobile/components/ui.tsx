@@ -31,7 +31,24 @@ export const icons = {
   gear: { ios: 'gearshape', android: 'settings', web: 'settings' },
   close: { ios: 'xmark', android: 'close', web: 'close' },
   eyeOff: { ios: 'eye.slash', android: 'visibility_off', web: 'visibility_off' },
+  sports: { ios: 'sportscourt', android: 'sports_soccer', web: 'sports_soccer' },
+  clubs: { ios: 'person.3', android: 'groups', web: 'groups' },
+  classes: { ios: 'book', android: 'menu_book', web: 'menu_book' },
+  grad: { ios: 'graduationcap', android: 'school', web: 'school' },
+  verified: { ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' },
+  trophy: { ios: 'trophy', android: 'emoji_events', web: 'emoji_events' },
+  calendar: { ios: 'calendar', android: 'event', web: 'event' },
+  location: { ios: 'mappin.and.ellipse', android: 'place', web: 'place' },
+  chevron: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+  search: { ios: 'magnifyingglass', android: 'search', web: 'search' },
+  megaphone: { ios: 'megaphone', android: 'campaign', web: 'campaign' },
+  question: { ios: 'questionmark.bubble', android: 'help_outline', web: 'help_outline' },
+  note: { ios: 'doc.text', android: 'description', web: 'description' },
+  pin: { ios: 'pin', android: 'push_pin', web: 'push_pin' },
+  edit: { ios: 'pencil', android: 'edit', web: 'edit' },
 } satisfies Record<string, IconName>;
+
+export type { IconName };
 
 export function Icon({ name, size = 22, color = colors.text }: { name: IconName; size?: number; color?: string }) {
   return <SymbolView name={name as any} size={size} tintColor={color} />;
@@ -153,6 +170,53 @@ export function Confirm({ visible, title, body, confirmLabel, destructive, onCon
         </View>
       </View>
     </Modal>
+  );
+}
+
+export function Segmented<T extends string>({ options, value, onChange }: { options: { key: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: colors.chip, borderRadius: 999, padding: 3, marginHorizontal: space(3), marginBottom: space(3) }}>
+      {options.map((o) => {
+        const on = o.key === value;
+        return (
+          <Pressable
+            key={o.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(o.key)}
+            style={{ flex: 1, paddingVertical: space(2), borderRadius: 999, alignItems: 'center', backgroundColor: on ? colors.primary : 'transparent' }}>
+            <Text style={{ color: on ? colors.primaryText : colors.primary, fontWeight: '600', fontSize: 14 }}>{o.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export function SectionTitle({ children, action }: { children: string; action?: { label: string; onPress: () => void } }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space(4), marginTop: space(2), marginBottom: space(2) }}>
+      <Text style={{ fontSize: 13, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: colors.muted }}>{children}</Text>
+      {action ? (
+        <Pressable onPress={action.onPress} hitSlop={8} accessibilityRole="button">
+          <Text style={{ color: colors.primary, fontWeight: '600' }}>{action.label}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+export function Chip({ label, onPress, selected, icon }: { label: string; onPress?: () => void; selected?: boolean; icon?: IconName }) {
+  return (
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityState={onPress ? { selected } : undefined}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space(1.5), paddingHorizontal: space(3), paddingVertical: space(1.5), borderRadius: 999, backgroundColor: selected ? colors.primary : colors.chip }}>
+      {icon ? <Icon name={icon} size={14} color={selected ? colors.primaryText : colors.primary} /> : null}
+      <Text style={{ color: selected ? colors.primaryText : colors.primary, fontWeight: '600', fontSize: 13 }}>{label}</Text>
+    </Pressable>
   );
 }
 

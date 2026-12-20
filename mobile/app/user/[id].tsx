@@ -26,7 +26,7 @@ export default function UserProfile() {
   }
 
   useEffect(() => {
-    if (id === me?.id) router.replace('/(tabs)/me');
+    if (id === me?.id) router.replace('/me');
     else load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -52,6 +52,7 @@ export default function UserProfile() {
     { label: `Block ${p.display_name}`, destructive: true, onPress: () => setConfirmBlock(true) },
   ];
   if (isModerator(me) && p.role !== 'owner') {
+    actions.push({ label: `Correct class year (moderator)`, onPress: () => router.push({ pathname: '/settings/class-year', params: { id, year: String(p.class_year ?? '') } }) });
     actions.push({ label: 'Mute for 1 day (moderator)', onPress: () => mute(1) });
     actions.push({ label: 'Mute for 7 days (moderator)', onPress: () => mute(7) });
     if (p.muted_until && new Date(p.muted_until) > new Date()) actions.push({ label: 'Remove mute (moderator)', onPress: () => mute(0) });
@@ -71,14 +72,16 @@ export default function UserProfile() {
       />
       <Feed
         authorId={id}
+        showGroup
         emptyTitle="No posts yet"
         header={
           <View>
-            <ProfileHeader p={p} schoolName={school?.name} />
+            <ProfileHeader p={p} schoolName={school?.name}>
             {p.muted_until && new Date(p.muted_until) > new Date() && isModerator(me) ? (
               <Text style={{ textAlign: 'center', color: colors.warning, marginBottom: space(2) }}>Muted until {new Date(p.muted_until).toLocaleString()}</Text>
             ) : null}
             {note ? <Text style={{ textAlign: 'center', color: colors.muted, marginBottom: space(2) }}>{note}</Text> : null}
+            </ProfileHeader>
           </View>
         }
       />

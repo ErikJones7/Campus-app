@@ -54,7 +54,7 @@ export default function Terms() {
       <p>The service is provided as is. Content is posted by students, not by {APP_NAME}, and we don&apos;t guarantee it is accurate.</p>
 
       <h2>Contact</h2>
-      <p>Questions: <a className="text-blue-700 underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+      <p>Questions: <a className="text-[#1F4D3A] underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
     </div>
   );
 }

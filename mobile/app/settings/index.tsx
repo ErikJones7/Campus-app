@@ -30,6 +30,7 @@ export default function Settings() {
     <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: space(16) }}>
       <Section title="Account">
         <Row label="Edit profile" onPress={() => router.push('/settings/edit-profile')} />
+        <Row label="Awards and championships" onPress={() => router.push('/settings/honors')} />
         <Row label="Blocked people" onPress={() => router.push('/settings/blocked')} />
       </Section>
       <Section title="Help and legal">

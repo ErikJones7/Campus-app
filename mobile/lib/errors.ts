@@ -11,6 +11,16 @@ export function friendlyError(err: unknown): string {
   if (msg.includes('finish_profile_first')) return 'Finish setting up your profile first.';
   if (msg.includes('anonymous_limit')) return 'You can post up to 3 anonymous suggestions a day.';
   if (msg.includes('anonymous_off')) return 'Anonymous suggestions are turned off at your school.';
+  if (msg.includes('class_year_locked')) return 'Your class year is locked. Ask an ambassador if it\'s wrong.';
+  if (msg.includes('cannot_post_here')) return 'Only members can post here. Join the page first, or ask a leader.';
+  if (msg.includes('page_exists')) return 'A page with that name already exists. Search for it and join it instead.';
+  if (msg.includes('too_many_pages_today')) return 'You can add up to 5 pages a day.';
+  if (msg.includes('too_many_honors')) return 'You can list up to 30 awards.';
+  if (msg.includes('final_needs_score')) return 'Enter both scores for a final result.';
+  if (msg.includes('already_leader')) return 'You already lead this page.';
+  if (msg.includes('cannot_merge')) return 'Those pages can\'t be merged. They must be the same kind at the same school.';
+  if (msg.includes('bad_pinned_post')) return 'You can only pin your own posts from the school feed.';
+  if (msg.includes('bad_image')) return 'That image couldn\'t be used. Upload it again.';
   if (msg.includes('wrong_school') || msg.includes('not_found')) return 'That content isn\'t available.';
   if (msg.includes('not_allowed')) return 'You don\'t have permission to do that.';
   if (msg.includes('signup_rejected')) return 'That email can\'t be used to join.';

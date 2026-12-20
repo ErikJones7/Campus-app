@@ -12,8 +12,16 @@ import type { Post } from '@/lib/types';
 import { Avatar } from './Avatar';
 import { ActionSheet, Badge, Card, Confirm, Icon, icons, type SheetAction } from './ui';
 
-export function PostCard({ post, liked, onChanged, linkToDetail = true }: { post: Post; liked: boolean; onChanged: () => void; linkToDetail?: boolean }) {
-  const { profile } = useSession();
+const KIND_BADGE = {
+  question: { label: 'Question', icon: icons.question },
+  note: { label: 'Notes', icon: icons.note },
+  announcement: { label: 'Announcement', icon: icons.megaphone },
+} as const;
+
+export function PostCard({ post, liked, onChanged, linkToDetail = true, canManage, showGroup }: {
+  post: Post; liked: boolean; onChanged: () => void; linkToDetail?: boolean; canManage?: boolean; showGroup?: boolean;
+}) {
+  const { profile, refreshProfile } = useSession();
   const [menu, setMenu] = useState(false);
   const [confirm, setConfirm] = useState<null | 'delete' | 'block'>(null);
   const [isLiked, setLiked] = useState(liked);
@@ -50,16 +58,28 @@ export function PostCard({ post, liked, onChanged, linkToDetail = true }: { post
   }
 
   async function setHidden(hidden: boolean) {
-    const { error } = await supabase.rpc('mod_set_hidden', { p_target_type: 'post', p_target_id: post.id, p_hidden: hidden });
+    const { error } = mod
+      ? await supabase.rpc('mod_set_hidden', { p_target_type: 'post', p_target_id: post.id, p_hidden: hidden })
+      : await supabase.rpc('leader_hide_post', { p_post: post.id, p_hidden: hidden });
     if (error) alert(friendlyError(error));
     onChanged();
   }
 
+  async function togglePin() {
+    const pinned = profile?.pinned_post_id === post.id;
+    const { error } = await supabase.from('profiles').update({ pinned_post_id: pinned ? null : post.id }).eq('id', profile!.id);
+    if (error) alert(friendlyError(error));
+    await refreshProfile();
+    onChanged();
+  }
+
   const actions: SheetAction[] = [];
+  if (mine && !post.group_id) actions.push({ label: profile?.pinned_post_id === post.id ? 'Unpin from profile' : 'Pin to profile', onPress: togglePin });
   if (!mine) actions.push({ label: 'Report post', onPress: () => router.push({ pathname: '/report', params: { type: 'post', id: post.id } }) });
   if (!mine) actions.push({ label: `Block ${post.author?.display_name ?? 'this person'}`, destructive: true, onPress: () => setConfirm('block') });
   if (mod && !mine) actions.push({ label: post.hidden ? 'Unhide post (moderator)' : 'Hide post (moderator)', onPress: () => setHidden(!post.hidden) });
-  if (mine || mod) actions.push({ label: 'Delete post', destructive: true, onPress: () => setConfirm('delete') });
+  else if (canManage && !mine && post.group_id) actions.push({ label: post.hidden ? 'Unhide post (page leader)' : 'Hide post (page leader)', onPress: () => setHidden(!post.hidden) });
+  if (mine || mod || (canManage && post.group_id)) actions.push({ label: 'Delete post', destructive: true, onPress: () => setConfirm('delete') });
 
   return (
     <Card style={{ marginHorizontal: space(3), marginBottom: space(3), padding: space(4) }}>
@@ -67,6 +87,21 @@ export function PostCard({ post, liked, onChanged, linkToDetail = true }: { post
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), marginBottom: space(2) }}>
           <Icon name={icons.eyeOff} size={16} color={colors.warning} />
           <Text style={{ color: colors.warning, fontSize: 13 }}>Hidden from students{post.report_count ? ` · ${post.report_count} reports` : ''}</Text>
+        </View>
+      ) : null}
+      {post.kind !== 'post' || (showGroup && post.group) ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), marginBottom: space(2), flexWrap: 'wrap' }}>
+          {post.kind !== 'post' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(1), backgroundColor: colors.accentSoft, borderRadius: 999, paddingHorizontal: space(2), paddingVertical: 2 }}>
+              <Icon name={KIND_BADGE[post.kind].icon} size={13} color={colors.accentText} />
+              <Text style={{ color: colors.accentText, fontSize: 12, fontWeight: '700' }}>{KIND_BADGE[post.kind].label}</Text>
+            </View>
+          ) : null}
+          {showGroup && post.group ? (
+            <Pressable onPress={() => router.push(`/group/${post.group!.id}`)} hitSlop={6}>
+              <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>in {post.group.name}</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
       {post.flagged && mod ? <Text style={{ color: colors.warning, fontSize: 13, marginBottom: space(2) }}>Flagged by the keyword filter</Text> : null}
@@ -140,4 +175,4 @@ export function PostCard({ post, liked, onChanged, linkToDetail = true }: { post
   );
 }
 
-export const POST_SELECT = '*, author:profiles!posts_author_id_fkey(id, display_name, avatar_path, role, class_year)';
+export const POST_SELECT = '*, author:profiles!posts_author_id_fkey(id, display_name, avatar_path, role, class_year), group:groups!posts_group_id_fkey(id, name, kind)';

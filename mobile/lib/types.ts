@@ -13,6 +13,12 @@ export type Profile = {
   muted_until: string | null;
   banned_at: string | null;
   created_at: string;
+  banner_path: string | null;
+  accent: string;
+  hometown: string | null;
+  pronouns: string | null;
+  pinned_post_id: string | null;
+  honors_visibility: 'school' | 'year';
 };
 
 export type School = {
@@ -35,8 +41,13 @@ export type Post = {
   flagged: boolean;
   hidden: boolean;
   created_at: string;
+  group_id: string | null;
+  kind: PostKind;
   author?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'role' | 'class_year'> | null;
+  group?: Pick<Group, 'id' | 'name' | 'kind'> | null;
 };
+
+export type PostKind = 'post' | 'question' | 'note' | 'announcement';
 
 export type Comment = {
   id: string;
@@ -66,4 +77,72 @@ export type Suggestion = {
   author?: Pick<Profile, 'id' | 'display_name' | 'avatar_path'> | null;
 };
 
-export type ReportTarget = 'post' | 'comment' | 'suggestion' | 'profile';
+export type ReportTarget = 'post' | 'comment' | 'suggestion' | 'profile' | 'group' | 'honor';
+
+export type GroupKind = 'class' | 'club' | 'team' | 'year';
+
+export type Group = {
+  id: string;
+  school_id: string;
+  kind: GroupKind;
+  name: string;
+  code: string | null;
+  sport: string | null;
+  description: string;
+  avatar_path: string | null;
+  banner_path: string | null;
+  class_year: number | null;
+  verified: boolean;
+  source: 'catalog' | 'student';
+  posting: 'members' | 'leaders';
+  member_count: number;
+  hidden: boolean;
+  merged_into: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type Membership = {
+  group_id: string;
+  user_id: string;
+  role: 'member' | 'leader';
+  title: string | null;
+  joined_at: string;
+  profile?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'class_year'> | null;
+  group?: Pick<Group, 'id' | 'name' | 'kind' | 'sport' | 'code' | 'verified'> | null;
+};
+
+export type GameStatus = 'scheduled' | 'live' | 'final' | 'postponed' | 'canceled';
+
+export type Game = {
+  id: string;
+  school_id: string;
+  team_id: string;
+  opponent: string;
+  starts_at: string;
+  location: string | null;
+  home_away: 'home' | 'away' | 'neutral';
+  status: GameStatus;
+  our_score: number | null;
+  their_score: number | null;
+  notes: string | null;
+  updated_at: string;
+  team?: Pick<Group, 'id' | 'name' | 'sport'> | null;
+};
+
+export type HonorKind = 'award' | 'championship' | 'honor';
+export type HonorLevel = 'school' | 'conference' | 'regional' | 'state' | 'national';
+
+export type Honor = {
+  id: string;
+  user_id: string;
+  kind: HonorKind;
+  title: string;
+  year: number | null;
+  level: HonorLevel | null;
+  group_id: string | null;
+  verified_by: string | null;
+  verified_at: string | null;
+  created_at: string;
+  group?: Pick<Group, 'id' | 'name'> | null;
+};

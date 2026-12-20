@@ -11,7 +11,7 @@ type UserRow = { id: string; display_name: string; email: string; role: string; 
 type QueueItem = { target_type: string; target_id: string; school_id: string; report_count: number; reasons: string[]; details: string[]; last_reported: string; preview: string | null; author_id: string | null; author_name: string | null; hidden: boolean; anonymous: boolean };
 
 const btn = "px-3 py-1.5 rounded-lg text-sm font-semibold border";
-const primary = `${btn} bg-blue-700 text-white border-blue-700 hover:bg-blue-800`;
+const primary = `${btn} bg-[#1F4D3A] text-white border-[#1F4D3A] hover:bg-[#163A2B]`;
 const secondary = `${btn} bg-white border-gray-300 hover:bg-gray-50`;
 const danger = `${btn} bg-red-700 text-white border-red-700 hover:bg-red-800`;
 const input = "border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white";
@@ -65,11 +65,11 @@ function SignIn() {
   );
 }
 
-type Tab = "schools" | "reports" | "filter" | "audit";
+type Tab = "schools" | "reports" | "pages" | "filter" | "audit";
 
 function Dashboard({ email }: { email: string }) {
   const [tab, setTab] = useState<Tab>("schools");
-  const tabs: [Tab, string][] = [["schools", "Schools and users"], ["reports", "Reports"], ["filter", "Keyword filter"], ["audit", "Audit log"]];
+  const tabs: [Tab, string][] = [["schools", "Schools and users"], ["reports", "Reports"], ["pages", "Import pages"], ["filter", "Keyword filter"], ["audit", "Audit log"]];
   return (
     <div className="mx-auto max-w-6xl px-5 py-8">
       <div className="flex items-center justify-between mb-6">
@@ -86,6 +86,7 @@ function Dashboard({ email }: { email: string }) {
       </div>
       {tab === "schools" && <Schools />}
       {tab === "reports" && <Reports />}
+      {tab === "pages" && <ImportPages />}
       {tab === "filter" && <Filter />}
       {tab === "audit" && <Audit />}
     </div>
@@ -284,6 +285,53 @@ function Reports() {
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+// Pre-load class, club and team pages from a school's public course catalog, club directory and athletics site.
+// One page per line: kind, name, code or sport. Example: class, Introduction to Biology, BIO 101
+function ImportPages() {
+  const [schools, setSchools] = useState<School[]>([]);
+  const [schoolId, setSchoolId] = useState("");
+  const [text, setText] = useState("");
+  const [result, setResult] = useState<string | null>(null);
+  useEffect(() => {
+    supabase.from("schools").select("*").order("name").then(({ data }) => setSchools((data ?? []) as School[]));
+  }, []);
+  const rows = text
+    .split("\n")
+    .map((l) => l.split(/,|\t/).map((x) => x.trim()))
+    .filter((c) => c.length >= 2 && ["class", "club", "team"].includes(c[0].toLowerCase()))
+    .map(([kind, name, extra]) => {
+      const k = kind.toLowerCase();
+      return { kind: k, name, code: k === "class" ? extra ?? null : null, sport: k === "team" ? extra ?? null : null };
+    });
+  async function go() {
+    setResult(null);
+    const { data, error } = await supabase.rpc("owner_import_groups", { p_school: schoolId, p_rows: rows });
+    setResult(error ? error.message : `Added ${data} new page${data === 1 ? "" : "s"}. Pages that already existed were skipped.`);
+  }
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl p-5">
+      <p className="text-sm text-gray-600 mb-3">
+        Copy lists from the school&apos;s public course catalog, club directory and athletics pages. One page per line: <code>kind, name, code or sport</code>.
+        Imported pages get the verified mark. Students can claim leadership of clubs and teams from the page.
+      </p>
+      <select className={`${input} mb-3`} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+        <option value="">Choose a school</option>
+        {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+      </select>
+      <textarea
+        className={`${input} w-full h-56 font-mono`}
+        placeholder={"class, Introduction to Biology, BIO 101\nclub, Outdoors Club\nteam, Women's Soccer, Soccer"}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="flex items-center gap-3 mt-3">
+        <button className={primary} disabled={!schoolId || !rows.length} onClick={go}>Import {rows.length} page{rows.length === 1 ? "" : "s"}</button>
+        {result && <span className="text-sm text-gray-700">{result}</span>}
+      </div>
     </div>
   );
 }
