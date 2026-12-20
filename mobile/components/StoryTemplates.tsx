@@ -105,6 +105,13 @@ const PALETTES: Record<TemplateCategory, { bg: string; ink: string; accent: stri
   ],
 };
 
+// The template's own text color, so new text starts readable on it.
+export function templateInk(id: string): string {
+  const t = templateById(id) ?? TEMPLATES[0];
+  const p = PALETTES[t.category][Number(t.id.split('-')[1]) - 1] ?? PALETTES.sports[0];
+  return p.ink;
+}
+
 // Draws a template at any width (height is 16:9 tall). `name` is the page or person it's for.
 export function TemplateArt({ id, name, width, style }: { id: string; name?: string | null; width: number; style?: ViewStyle }) {
   const t = templateById(id) ?? TEMPLATES[0];

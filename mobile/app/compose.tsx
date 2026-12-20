@@ -206,7 +206,7 @@ export default function Compose() {
               multiline
               maxLength={5000}
               autoFocus
-              style={{ fontSize: 19, lineHeight: 26, color: colors.text, minHeight: 100, textAlignVertical: 'top', paddingTop: 0, outlineWidth: 0 }}
+              style={{ fontSize: 19, lineHeight: 26, color: colors.text, minHeight: 100, textAlignVertical: 'top', paddingTop: 0, outlineWidth: 0, outlineStyle: 'none' } as object}
             />
             <Attachment attach={attach} onRemove={(i) => (attach?.kind === 'images' && attach.items.length > 1 && i !== undefined ? setAttach({ kind: 'images', items: attach.items.filter((_, j) => j !== i) }) : setAttach(null))} />
             <ErrorText>{error}</ErrorText>

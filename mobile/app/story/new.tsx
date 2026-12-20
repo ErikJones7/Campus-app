@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
 import { GroupAvatar } from '@/components/Pages';
 import { fontFamily, OverlayLabel, pillInk, STORY_COLORS, STORY_FONTS, StoryCanvas, useStoryFonts, type Overlay } from '@/components/StoryCanvas';
-import { categoryForKind, TEMPLATE_CATEGORIES, TemplateArt, TEMPLATES, type TemplateCategory } from '@/components/StoryTemplates';
+import { categoryForKind, TEMPLATE_CATEGORIES, TemplateArt, templateInk, TEMPLATES, type TemplateCategory } from '@/components/StoryTemplates';
 import { Text } from '@/components/Text';
 import { Icon, icons } from '@/components/ui';
 import { fonts } from '@/constants/theme';
@@ -356,7 +356,12 @@ function EditStep({
   const [editing, setEditing] = useState<Overlay | null>(null);
 
   function addText() {
-    setEditing({ id: Math.random().toString(36).slice(2), text: '', font: 'grotesk', color: '#FFFFFF', bg: false, x: 0.5, y: 0.4, size: 0.08, rotation: 0 });
+    const onTemplate = media.kind === 'template';
+    setEditing({
+      id: Math.random().toString(36).slice(2), text: '', font: 'grotesk',
+      color: onTemplate ? templateInk(media.template) : '#FFFFFF', bg: false,
+      x: 0.5, y: onTemplate ? 0.22 : 0.4, size: 0.08, rotation: 0,
+    });
   }
   function saveEditing() {
     if (!editing) return;
@@ -505,8 +510,8 @@ function TextEditor({ value, onChange, onDone, onDelete }: { value: Overlay | nu
   const set = (p: Partial<Overlay>) => onChange({ ...value, ...p });
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onDone}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', paddingTop: insets.top }}>
-        <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.85)' }}>
+        <View style={{ height: 56 + insets.top, paddingTop: insets.top, backgroundColor: '#000', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Delete text" onPress={onDelete} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={icons.trash} color={INK} />
           </Pressable>
@@ -536,11 +541,14 @@ function TextEditor({ value, onChange, onDone, onDelete }: { value: Overlay | nu
                 minWidth: 120,
                 maxWidth: 340,
                 outlineWidth: 0,
+                outlineStyle: 'none',
+                // Dark text gets a soft light glow so it stays readable over the dimmed editor.
+                ...(!value.bg && pillInk(value.color) === '#FFFFFF' ? { textShadowColor: 'rgba(255,255,255,0.85)', textShadowRadius: 10 } : null),
               } as object}
             />
           </View>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 10 }} keyboardShouldPersistTaps="always">
+        <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 10, alignItems: 'center' }} keyboardShouldPersistTaps="always">
           {STORY_FONTS.map((f) => (
             <Pressable
               key={f.key}
@@ -554,7 +562,7 @@ function TextEditor({ value, onChange, onDone, onDelete }: { value: Overlay | nu
             </Pressable>
           ))}
         </ScrollView>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingBottom: insets.bottom + 12 }} keyboardShouldPersistTaps="always">
+        <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingBottom: insets.bottom + 12, alignItems: 'center' }} keyboardShouldPersistTaps="always">
           {STORY_COLORS.map((c) => (
             <Pressable
               key={c}

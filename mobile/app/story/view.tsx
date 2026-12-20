@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StatusBar, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, StatusBar, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -44,8 +44,13 @@ export default function StoryViewer() {
   const dragY = useSharedValue(0);
   const remaining = useRef(DURATION);
 
+  // With a screen reader on, stories wait for you instead of auto-advancing.
+  // (The web build can't detect screen readers and always answers yes, so it's skipped there.)
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     AccessibilityInfo.isScreenReaderEnabled().then(setScreenReader);
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', setScreenReader);
+    return () => sub.remove();
   }, []);
 
   const close = useCallback(() => {
