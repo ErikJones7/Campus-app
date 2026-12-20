@@ -84,9 +84,10 @@ export type Suggestion = {
   author?: Pick<Profile, 'id' | 'display_name' | 'avatar_path'> | null;
 };
 
-export type ReportTarget = 'post' | 'comment' | 'suggestion' | 'profile' | 'group' | 'honor';
+export type ReportTarget = 'post' | 'comment' | 'suggestion' | 'profile' | 'group' | 'honor' | 'story';
 
 export type GroupKind = 'class' | 'club' | 'team' | 'year';
+export type GroupRole = 'member' | 'manager' | 'leader';
 
 export type Group = {
   id: string;
@@ -103,6 +104,7 @@ export type Group = {
   source: 'catalog' | 'student';
   posting: 'members' | 'leaders';
   member_count: number;
+  follower_count: number;
   hidden: boolean;
   merged_into: string | null;
   created_by: string | null;
@@ -112,7 +114,7 @@ export type Group = {
 export type Membership = {
   group_id: string;
   user_id: string;
-  role: 'member' | 'leader';
+  role: GroupRole;
   title: string | null;
   joined_at: string;
   profile?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'class_year'> | null;
@@ -152,4 +154,48 @@ export type Honor = {
   verified_at: string | null;
   created_at: string;
   group?: Pick<Group, 'id' | 'name'> | null;
+};
+
+export type StoryAudience = 'friends' | 'campus';
+
+export type Story = {
+  id: string;
+  school_id: string;
+  author_id: string;
+  group_id: string | null;
+  audience: StoryAudience;
+  image_path: string;
+  caption: string | null;
+  created_at: string;
+  expires_at: string;
+  author?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'handle'> | null;
+  group?: Pick<Group, 'id' | 'name' | 'kind' | 'code' | 'avatar_path' | 'verified'> | null;
+};
+
+// One bubble in a story rail: everything one person (or one page) posted in the last day.
+export type StoryOwner = {
+  key: string; // 'u:<id>' or 'g:<id>'
+  name: string;
+  avatar_path: string | null;
+  group: Story['group'] | null;
+  author: Story['author'] | null;
+  stories: Story[];
+  latest: string;
+};
+
+export type ClubEventKind = 'event' | 'meeting' | 'match';
+
+export type ClubEvent = {
+  id: string;
+  school_id: string;
+  group_id: string;
+  kind: ClubEventKind;
+  title: string;
+  starts_at: string;
+  ends_at: string | null;
+  location: string | null;
+  notes: string | null;
+  canceled: boolean;
+  updated_at: string;
+  group?: Pick<Group, 'id' | 'name' | 'avatar_path' | 'kind' | 'code'> | null;
 };

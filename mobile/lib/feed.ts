@@ -4,7 +4,7 @@ import type { Post } from './types';
 export const POST_SELECT =
   '*, author:profiles!posts_author_id_fkey(id, display_name, avatar_path, role, class_year, handle), group:groups!posts_group_id_fkey(id, name, kind, avatar_path, verified)';
 
-export type Timeline = 'campus' | 'friends';
+export type Timeline = 'campus' | 'friends' | 'following';
 export type FeedScope = { authorId?: string; groupId?: string; timeline?: Timeline; mediaOnly?: boolean };
 export type FeedPage = { posts: Post[]; liked: Set<string>; reposted: Set<string>; cursor: string | null; more: boolean };
 
@@ -39,7 +39,8 @@ export async function loadPosts(opts: FeedScope & { before?: string | null } = {
   return { posts, ...r, cursor: posts.at(-1)?.created_at ?? null, more: posts.length === PAGE };
 }
 
-// Campus: every school-wide post. Friends: friends' posts and reposts, plus your pages.
+// Campus: school-wide posts plus team and club posts. Friends: friends' posts and reposts.
+// Following: posts on the teams and clubs you follow or belong to.
 export async function loadTimeline(scope: Timeline, before: string | null): Promise<FeedPage> {
   const { data: rows, error } = await supabase.rpc('timeline', { p_scope: scope, p_before: before, p_limit: PAGE });
   if (error) throw error;

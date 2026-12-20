@@ -1,15 +1,29 @@
+import { useState } from 'react';
 import { View } from 'react-native';
-import { Text } from '@/components/Text';
 import { GroupDirectory } from '@/components/GroupDirectory';
-import { styles } from '@/components/ui';
+import { Text } from '@/components/Text';
+import { Segmented, styles } from '@/components/ui';
 import { space } from '@/constants/theme';
 
+type Seg = 'all' | 'mine';
+
 export default function Classes() {
+  const [seg, setSeg] = useState<Seg>('all');
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingTop: space(2) }]}>
+      <Segmented<Seg>
+        options={[
+          { key: 'all', label: 'All classes' },
+          { key: 'mine', label: 'My classes' },
+        ]}
+        value={seg}
+        onChange={setSeg}
+      />
       <GroupDirectory
+        key={seg}
         kind="class"
-        header={<Text style={[styles.muted, { paddingHorizontal: space(4), paddingTop: space(2) }]}>Join your classes to share notes and ask classmates questions.</Text>}
+        only={seg}
+        header={seg === 'all' ? <Text style={[styles.muted, { paddingHorizontal: space(4), paddingTop: space(2) }]}>Join your classes to share notes and ask classmates questions.</Text> : undefined}
       />
     </View>
   );

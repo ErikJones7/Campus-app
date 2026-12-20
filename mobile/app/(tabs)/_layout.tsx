@@ -18,8 +18,8 @@ function Wordmark() {
   );
 }
 
-// Five tabs, icons only, like most social apps. Profile picture top left, friend requests
-// (and moderation for ambassadors) top right.
+// Six tabs, icons only: Home, your graduating class, Sports, Clubs, Classes, and your profile on the far right.
+// Friend requests (and moderation for ambassadors) sit top right.
 export default function TabLayout() {
   const { profile } = useSession();
   const [requests, setRequests] = useState(0);
@@ -50,11 +50,6 @@ export default function TabLayout() {
         tabBarStyle: { backgroundColor: colors.tabBar, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
         tabBarActiveTintColor: colors.tabActive,
         tabBarInactiveTintColor: colors.tabInactive,
-        headerLeft: () => (
-          <Pressable accessibilityRole="button" accessibilityLabel="Your profile" onPress={() => router.push('/me')} style={{ marginLeft: space(4), minWidth: 44, minHeight: 44, justifyContent: 'center' }} hitSlop={6}>
-            <Avatar path={profile?.avatar_path} name={profile?.display_name} size={32} />
-          </Pressable>
-        ),
         headerRight: () => (
           <View style={{ flexDirection: 'row', marginRight: space(2) }}>
             {isModerator(profile) ? (
@@ -78,10 +73,22 @@ export default function TabLayout() {
         ),
       }}>
       <Tabs.Screen name="index" options={{ title: 'Home', headerTitle: () => <Wordmark />, tabBarAccessibilityLabel: 'Home', tabBarIcon: tabIcon(icons.home, icons.homeFill) }} />
+      <Tabs.Screen name="year" options={{ title: yearLabel, tabBarAccessibilityLabel: yearLabel, tabBarIcon: tabIcon(icons.grad, icons.gradFill) }} />
       <Tabs.Screen name="sports" options={{ title: 'Sports', tabBarAccessibilityLabel: 'Sports', tabBarIcon: tabIcon(icons.sports, icons.sportsFill) }} />
       <Tabs.Screen name="clubs" options={{ title: 'Clubs', tabBarAccessibilityLabel: 'Clubs', tabBarIcon: tabIcon(icons.clubs, icons.clubsFill) }} />
       <Tabs.Screen name="classes" options={{ title: 'Classes', tabBarAccessibilityLabel: 'Classes', tabBarIcon: tabIcon(icons.classes, icons.classesFill) }} />
-      <Tabs.Screen name="year" options={{ title: yearLabel, tabBarAccessibilityLabel: yearLabel, tabBarIcon: tabIcon(icons.grad, icons.gradFill) }} />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Profile',
+          tabBarAccessibilityLabel: 'Your profile',
+          tabBarIcon: ({ focused }: { focused: boolean }) => (
+            <View style={{ padding: 1.5, borderRadius: 99, borderWidth: 1.5, borderColor: focused ? colors.tabActive : 'transparent' }}>
+              <Avatar path={profile?.avatar_path} name={profile?.display_name} size={24} />
+            </View>
+          ),
+        }}
+      />
     </Tabs>
   );
 }

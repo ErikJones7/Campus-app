@@ -20,10 +20,13 @@ export function friendlyError(err: unknown): string {
   if (msg.includes('already_leader')) return 'You already lead this page.';
   if (msg.includes('cannot_merge')) return 'Those pages can\'t be merged. They must be the same kind at the same school.';
   if (msg.includes('bad_pinned_post')) return 'You can only pin your own posts from the school feed.';
+  if (msg.includes('bad_image_path')) return 'That photo couldn\'t be used. Pick it again.';
   if (msg.includes('bad_image')) return 'That image couldn\'t be used. Upload it again.';
   if (msg.includes('profiles_handle_per_school') || (msg.includes('duplicate') && msg.includes('handle'))) return 'That @handle is taken. Try another.';
   if (msg.includes('profiles_handle_check')) return 'Handles use 3 to 20 lowercase letters, numbers or underscores.';
-  if (msg.includes('rate_limited')) return 'You\'ve sent a lot of friend requests today. Try again tomorrow.';
+  if (msg.includes('rate_limited')) return 'You\'ve hit today\'s limit for that. Try again tomorrow.';
+  if (msg.includes('not_in_class')) return 'Only students in this class year can be named.';
+  if (msg.includes('not_a_club')) return 'Schedules are for club pages. Teams add games instead.';
   if (msg.includes('handle_unavailable')) return 'Couldn\'t make a handle from that name. Pick one yourself.';
   if (msg.includes('wrong_school') || msg.includes('not_found')) return 'That content isn\'t available.';
   if (msg.includes('not_allowed')) return 'You don\'t have permission to do that.';

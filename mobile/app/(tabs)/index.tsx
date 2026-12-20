@@ -1,29 +1,34 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Text } from '@/components/Text';
+import { useCallback, useMemo, useState } from 'react';
+import { View } from 'react-native';
 import { Feed } from '@/components/Feed';
-import { GroupAvatar } from '@/components/Pages';
+import { StoryBubble, StoryRail } from '@/components/StoryRail';
+import { Text } from '@/components/Text';
 import { ComposeButton, Icon, icons, Segmented, styles } from '@/components/ui';
-import { colors, space } from '@/constants/theme';
-import { loadGames, myMemberships } from '@/lib/groups';
+import { colors } from '@/constants/theme';
+import { loadGames, loadGroup, myFollows, myMemberships } from '@/lib/groups';
 import { useSession } from '@/lib/session';
-import type { Game, Membership } from '@/lib/types';
+import type { Game, Group } from '@/lib/types';
 import type { Timeline } from '@/lib/feed';
 
+// Home has three tabs:
+//   Campus    – everything at your school, with official team, club and class stories on top
+//   Friends   – your friends' posts and reposts, with their stories on top
+//   Following – posts from the teams and clubs you follow or belong to
 export default function Home() {
   const { profile, school } = useSession();
   const [tab, setTab] = useState<Timeline>('campus');
   const [game, setGame] = useState<Game | null>(null);
-  const [pages, setPages] = useState<Membership[]>([]);
+  const [pages, setPages] = useState<Pick<Group, 'id' | 'name' | 'kind' | 'code' | 'avatar_path'>[]>([]);
 
   useFocusEffect(
     useCallback(() => {
       (async () => {
-        const [recent, upcoming, mine] = await Promise.all([
+        const [recent, upcoming, mine, follows] = await Promise.all([
           loadGames({ results: true, limit: 2 }),
           loadGames({ upcoming: true, limit: 2 }),
-          profile ? myMemberships(profile.id) : Promise.resolve([] as Membership[]),
+          profile ? myMemberships(profile.id) : Promise.resolve([]),
+          myFollows(),
         ]);
         const all = [...upcoming, ...recent];
         // Today's big game: live first, then the latest result, then the next game.
@@ -33,11 +38,39 @@ export default function Home() {
             upcoming.find((g) => g.status === 'scheduled') ??
             null,
         );
+        const joined = mine.filter((m) => m.group && (m.group.kind === 'team' || m.group.kind === 'club')).map((m) => m.group!);
+        const ids = new Set(joined.map((g) => g.id));
+        const followed = await Promise.all([...follows].filter((id) => !ids.has(id)).map((id) => loadGroup(id)));
         const order = { team: 0, club: 1, year: 2, class: 3 } as const;
-        setPages(mine.filter((m) => m.group!.kind !== 'class').sort((a, b) => order[a.group!.kind] - order[b.group!.kind]));
+        setPages([...joined, ...(followed.filter(Boolean) as Group[])].sort((a, b) => order[a.kind] - order[b.kind] || a.name.localeCompare(b.name)));
       })().catch(() => {});
     }, [profile]),
   );
+
+  const pageIds = useMemo(() => new Set(pages.map((p) => p.id)), [pages]);
+
+  const rail =
+    tab === 'campus' ? (
+      <StoryRail
+        scope="campus"
+        leading={game ? <GameBubble game={game} /> : null}
+        trailing={
+          <StoryBubble label="Ideas" onPress={() => router.push('/suggestions')} a11y="Suggestions">
+            <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={icons.bulb} size={24} color={colors.accentInk} />
+            </View>
+          </StoryBubble>
+        }
+      />
+    ) : tab === 'friends' ? (
+      <StoryRail scope="friends" />
+    ) : (
+      <StoryRail
+        scope="campus"
+        onlyGroups={pageIds}
+        pages={pages}
+      />
+    );
 
   return (
     <View style={styles.screen}>
@@ -45,11 +78,13 @@ export default function Home() {
         key={tab}
         timeline={tab}
         showGroup
-        emptyTitle={tab === 'friends' ? 'Your friends feed is quiet' : 'Nothing here yet'}
+        emptyTitle={tab === 'friends' ? 'Your friends feed is quiet' : tab === 'following' ? 'Follow a team or club' : 'Nothing here yet'}
         emptyBody={
           tab === 'friends'
-            ? 'Add friends from their profiles, or join a club or team, and their posts show up here.'
-            : `Be the first to post to ${school?.name ?? 'your school'}.`
+            ? 'Add friends from their profiles, and their posts and reposts show up here.'
+            : tab === 'following'
+              ? 'Tap Follow on any team or club page, and its posts show up here.'
+              : `Be the first to post to ${school?.name ?? 'your school'}.`
         }
         header={
           <View>
@@ -57,27 +92,12 @@ export default function Home() {
               options={[
                 { key: 'campus', label: 'Campus' },
                 { key: 'friends', label: 'Friends' },
+                { key: 'following', label: 'Following' },
               ]}
               value={tab}
               onChange={setTab}
             />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ paddingHorizontal: space(3), paddingVertical: space(2), gap: space(1) }}
-              style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line }}>
-              {game ? <GameBubble game={game} /> : null}
-              {pages.map((m) => (
-                <Bubble key={m.group_id} label={m.group!.kind === 'year' ? 'My class' : m.group!.name} onPress={() => router.push(`/group/${m.group_id}`)}>
-                  <GroupAvatar group={{ kind: m.group!.kind, name: m.group!.name, code: m.group!.code, avatar_path: m.group!.avatar_path }} size={56} round />
-                </Bubble>
-              ))}
-              <Bubble label="Ideas" onPress={() => router.push('/suggestions')} quiet>
-                <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name={icons.bulb} size={24} color={colors.accentInk} />
-                </View>
-              </Bubble>
-            </ScrollView>
+            {rail}
           </View>
         }
       />
@@ -86,27 +106,17 @@ export default function Home() {
   );
 }
 
-function Bubble({ label, onPress, children, ring, quiet }: { label: string; onPress: () => void; children: React.ReactNode; ring?: string; quiet?: boolean }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={{ width: 72, alignItems: 'center' }}>
-      <View style={{ padding: 2, borderRadius: 999, borderWidth: 2, borderColor: ring ?? (quiet ? 'transparent' : colors.border) }}>{children}</View>
-      <Text numberOfLines={1} style={{ fontSize: 12, color: colors.text, marginTop: space(1), maxWidth: 70 }}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
 function GameBubble({ game }: { game: Game }) {
   const scored = game.our_score != null && game.their_score != null && game.status !== 'scheduled';
   const live = game.status === 'live';
   const label = live ? 'Live now' : game.status === 'final' ? 'Final' : 'Next game';
   return (
-    <Bubble label={label} ring={colors.accent} onPress={() => router.push(`/group/${game.team_id}`)}>
-      <View
-        accessible
-        accessibilityLabel={`${game.team?.name} ${game.home_away === 'away' ? 'at' : 'versus'} ${game.opponent}${scored ? `, ${game.our_score} to ${game.their_score}` : ''}`}
-        style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
+    <StoryBubble
+      label={label}
+      ring={colors.accent}
+      onPress={() => router.push(`/group/${game.team_id}`)}
+      a11y={`${label}: ${game.team?.name} ${game.home_away === 'away' ? 'at' : 'versus'} ${game.opponent}${scored ? `, ${game.our_score} to ${game.their_score}` : ''}`}>
+      <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
         {scored ? (
           <Text style={{ color: colors.primaryText, fontSize: 16, fontWeight: '700', fontVariant: ['tabular-nums'] }}>
             {game.our_score}–{game.their_score}
@@ -115,6 +125,6 @@ function GameBubble({ game }: { game: Game }) {
           <Icon name={icons.sportsFill} size={24} color={colors.primaryText} />
         )}
       </View>
-    </Bubble>
+    </StoryBubble>
   );
 }

@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
+import { Image } from 'expo-image';
 import { Text } from '@/components/Text';
 import { GroupRow } from '@/components/Pages';
 import { Badge, Button, Card, Empty, ErrorText, Segmented, styles } from '@/components/ui';
@@ -9,11 +10,12 @@ import { friendlyError } from '@/lib/errors';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { timeAgo } from '@/lib/time';
+import { useSignedUrls } from '@/lib/images';
 import { GROUP_SELECT } from '@/lib/groups';
 import type { Group } from '@/lib/types';
 
 type Item = {
-  target_type: 'post' | 'comment' | 'suggestion' | 'profile' | 'group' | 'honor';
+  target_type: 'post' | 'comment' | 'suggestion' | 'profile' | 'group' | 'honor' | 'story';
   target_id: string;
   report_count: number;
   reasons: string[];
@@ -179,6 +181,7 @@ function Reports() {
               ))}
               {item.hidden ? <Badge text="Hidden" color={colors.warning} /> : null}
             </View>
+            {item.target_type === 'story' ? <StoryThumb id={item.target_id} /> : null}
             <Text style={{ color: colors.text, lineHeight: 20 }} numberOfLines={5}>{item.preview || '(no text)'}</Text>
             <Text style={[styles.muted, { marginTop: space(2) }]}>
               {item.anonymous ? 'Anonymous author' : item.author_name || 'Student'} · {item.report_count} report{item.report_count > 1 ? 's' : ''} · last {timeAgo(item.last_reported)}
@@ -188,7 +191,7 @@ function Reports() {
               {item.target_type !== 'profile' && !item.hidden ? <Button title={item.target_type === 'honor' ? 'Remove' : 'Hide'} kind="danger" onPress={() => act(item, 'hide')} /> : null}
               <Button title="Dismiss" kind="secondary" onPress={() => act(item, 'dismiss')} />
               {item.author_id ? <Button title="Mute 7 days" kind="secondary" onPress={() => act(item, 'mute')} /> : null}
-              {item.target_type !== 'comment' ? <Button title="Open" kind="ghost" onPress={() => open(item)} /> : null}
+              {item.target_type !== 'comment' && item.target_type !== 'story' ? <Button title="Open" kind="ghost" onPress={() => open(item)} /> : null}
             </View>
           </Card>
         )}
@@ -196,4 +199,17 @@ function Reports() {
       />
     </View>
   );
+}
+
+// Moderators see the reported photo itself, even after the story has expired.
+function StoryThumb({ id }: { id: string }) {
+  const [path, setPath] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      supabase.from('stories').select('image_path').eq('id', id).maybeSingle().then(({ data }) => setPath(data?.image_path ?? null));
+    }, [id]),
+  );
+  const [url] = useSignedUrls('post-images', [path]);
+  if (!url) return null;
+  return <Image source={{ uri: url }} accessibilityLabel="Reported story photo" style={{ width: 120, height: 213, borderRadius: 10, marginBottom: space(2), backgroundColor: colors.surface }} contentFit="cover" />;
 }

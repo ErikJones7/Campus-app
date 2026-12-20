@@ -50,7 +50,7 @@ export default function UserProfile() {
   }
 
   useEffect(() => {
-    if (id === me?.id) router.replace('/me');
+    if (id === me?.id) router.replace('/profile');
     else load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);

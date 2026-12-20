@@ -50,6 +50,10 @@ export const icons = {
   gradFill: { ios: 'graduationcap.fill', android: 'school', web: 'school' },
   compose: { ios: 'square.and.pencil', android: 'edit_square', web: 'edit_square' },
   moon: { ios: 'moon', android: 'dark_mode', web: 'dark_mode' },
+  personFill: { ios: 'person.crop.circle.fill', android: 'account_circle', web: 'account_circle' },
+  camera: { ios: 'camera', android: 'photo_camera', web: 'photo_camera' },
+  trash: { ios: 'trash', android: 'delete', web: 'delete' },
+  flag: { ios: 'flag', android: 'flag', web: 'flag' },
 } satisfies Record<string, IconName>;
 
 export type { IconName };

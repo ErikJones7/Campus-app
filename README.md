@@ -52,6 +52,18 @@ Plan: https://claude.ai/artifact/YKWfqTt85gY2ehHEp8pUA2
 - **Dark mode**: Settings > Appearance offers Match my phone (default), Light, or Dark. Both palettes live in `mobile/constants/theme.ts`; every text pair passes WCAG AA in both.
 - Database: `supabase/migrations/20261220000012_social.sql`. Checks: `supabase/tests/social_checks.sql` (26 checks).
 
+## Stories, follows, schedules and tabs (after the social redesign)
+
+- **Bottom tabs**: Home, your graduating class (for example Class of '28), Sports, Clubs, Classes, and your Profile on the far right.
+- **Home** has three tabs: **Campus** (school-wide posts plus team and club posts), **Friends** (you and your friends), and **Following** (the teams and clubs you follow or belong to). Each has its own story row.
+- **Stories**: a photo with an optional caption, gone after 24 hours. Personal stories go to Friends or Whole campus. Official team, club and class stories appear on Campus and can only be posted by that page's leaders (presidents, captains, class presidents) or its social media managers. Report, block and ambassador removal work on stories too.
+- **Follow pages, friend people**: anyone can follow a team or club without joining it.
+- **Roles**: a page leader can name social media managers. Class presidents run their graduating class page (set by an ambassador, or by request).
+- **Sports tab**: Scores (live games as live cards on top, finished games below), Upcoming (this school week, Sunday to Saturday), and My teams. Each team page keeps its full schedule.
+- **Clubs tab**: All clubs, Upcoming events (same layout as sports), and My clubs. Each club page has a Schedule its leaders fill in (events, meetings, matches).
+- **Classes tab**: All classes and My classes.
+- Database: `supabase/migrations/20261220000013_stories_follows_events.sql` and `..._014_story_reports_queue.sql`. Checks: `supabase/tests/stories_checks.sql` (52 checks).
+
 ## Agent skills
 
 `skills-lock.json` pins Taste Skill, Vercel's web-design-guidelines, and the Strix security-testing skills. Restore them with `npx skills install`. They are not applied to the app yet.

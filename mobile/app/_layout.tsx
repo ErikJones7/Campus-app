@@ -69,7 +69,9 @@ function RootStack() {
         <Stack.Screen name="settings/delete-account" options={{ title: 'Delete account' }} />
         <Stack.Screen name="settings/honors" options={{ title: 'Awards and championships' }} />
         <Stack.Screen name="settings/class-year" options={{ title: 'Correct class year', presentation: 'modal' }} />
-        <Stack.Screen name="me" options={{ title: 'Profile' }} />
+        <Stack.Screen name="story/view" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
+        <Stack.Screen name="story/new" options={{ presentation: 'modal', title: 'New story' }} />
+        <Stack.Screen name="group/event" options={{ presentation: 'modal', title: 'Event' }} />
         <Stack.Screen name="suggestions" options={{ title: 'Suggestions' }} />
         <Stack.Screen name="moderation" options={{ title: 'Moderation' }} />
         <Stack.Screen name="verify-honors" options={{ title: 'Verify awards' }} />
