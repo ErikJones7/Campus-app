@@ -1,7 +1,7 @@
 "use client";
 
 import type { Session } from "@supabase/supabase-js";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { APP_NAME } from "@/lib/config";
 
@@ -67,14 +67,14 @@ function SignIn() {
   );
 }
 
-type Tab = "schools" | "reports" | "pages" | "filter" | "audit";
+type Tab = "schools" | "reports" | "pages" | "services" | "filter" | "audit";
 
 function Dashboard({ email }: { email: string }) {
   const [tab, setTabState] = useState<Tab>("schools");
   // Keep the open tab in the address so it survives a refresh and can be bookmarked.
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab") as Tab | null;
-    if (t && ["schools", "reports", "pages", "filter", "audit"].includes(t)) setTabState(t);
+    if (t && ["schools", "reports", "pages", "services", "filter", "audit"].includes(t)) setTabState(t);
   }, []);
   const setTab = (t: Tab) => {
     setTabState(t);
@@ -82,7 +82,7 @@ function Dashboard({ email }: { email: string }) {
     u.searchParams.set("tab", t);
     window.history.replaceState(null, "", u);
   };
-  const tabs: [Tab, string][] = [["schools", "Schools and users"], ["reports", "Reports"], ["pages", "Import pages"], ["filter", "Keyword filter"], ["audit", "Audit log"]];
+  const tabs: [Tab, string][] = [["schools", "Schools and users"], ["reports", "Reports"], ["pages", "Import pages"], ["services", "Services and costs"], ["filter", "Keyword filter"], ["audit", "Audit log"]];
   return (
     <div className="mx-auto max-w-6xl px-5 py-8">
       <div className="flex items-center justify-between mb-6">
@@ -100,6 +100,7 @@ function Dashboard({ email }: { email: string }) {
       {tab === "schools" && <Schools />}
       {tab === "reports" && <Reports />}
       {tab === "pages" && <ImportPages />}
+      {tab === "services" && <Services />}
       {tab === "filter" && <Filter />}
       {tab === "audit" && <Audit />}
     </div>
@@ -156,7 +157,7 @@ function Schools() {
       {error ? <p className="text-danger text-sm">{error}</p> : null}
       <table className="w-full text-[15px] bg-white rounded-2xl overflow-hidden border border-line">
         <thead className="text-left border-b border-line">
-          <tr><th className={th}>School</th><th className={th}>Email domains</th><th className={th}>Students only from</th><th className={th}>Status</th><th className={th}>Users</th><th className={th}>Anonymous suggestions</th><th className={th}><span className="sr-only">Actions</span></th></tr>
+          <tr><th className={th}>School</th><th className={th}>Email domains</th><th className={th}>Students only from</th><th className={th}>Status</th><th className={th}>Users</th><th className={th}><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
           {schools.map((s) => (
@@ -174,7 +175,6 @@ function Schools() {
                 </select>
               </td>
               <td className="px-4 py-3 tabular">{counts[s.id] ?? 0}</td>
-              <td className="px-4 py-3"><input type="checkbox" className="size-5 accent-[#1F4D3A]" aria-label={`Allow anonymous suggestions at ${s.name}`} checked={s.anonymous_suggestions} onChange={(e) => update(s.id, { anonymous_suggestions: e.target.checked })} /></td>
               <td className="px-4 py-3"><button className={secondary} aria-expanded={selected === s.id} onClick={() => setSelected(selected === s.id ? null : s.id)}>{selected === s.id ? "Close" : "Users"}</button></td>
             </tr>
           ))}
@@ -348,6 +348,129 @@ function ImportPages() {
         <button className={primary} disabled={!schoolId || !rows.length} onClick={go}>Import {rows.length} page{rows.length === 1 ? "" : "s"}</button>
         {result && <span className="text-sm text-muted">{result}</span>}
       </div>
+    </div>
+  );
+}
+
+type Service = {
+  id: string; name: string; purpose: string | null; plan: string | null; status: "free" | "paid" | "not_yet" | "not_used";
+  monthly_cost: number | null; yearly_cost: number | null; one_time_cost: number | null; limits: string | null;
+  upgrade_option: string | null; needed_for_launch: boolean; url: string | null; notes: string | null; sort: number; checked_on: string | null;
+};
+const STATUS_LABEL: Record<Service["status"], string> = { free: "Free plan", paid: "Paying", not_yet: "Not signed up yet", not_used: "Not used" };
+const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+
+// Every third-party service the app relies on, what it costs now, and what an upgrade would cost.
+// Nothing here buys or upgrades anything: it's a record the owner keeps up to date.
+function Services() {
+  const [rows, setRows] = useState<Service[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from("services").select("*").order("sort").order("name");
+    if (error) setError(error.message);
+    setRows((data ?? []) as Service[]);
+  }, []);
+  useEffect(() => { load(); }, [load]);
+
+  async function save(id: string, patch: Partial<Service>) {
+    setError(null);
+    const { error } = await supabase.from("services").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) setError(error.message);
+    load();
+  }
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    const { error } = await supabase.from("services").insert({ name: newName.trim(), status: "not_yet", sort: (rows.at(-1)?.sort ?? 0) + 10 });
+    if (error) return setError(error.message);
+    setNewName("");
+    load();
+  }
+  async function remove(s: Service) {
+    if (!window.confirm(`Remove ${s.name} from the list? This only deletes the record here, not your account with them.`)) return;
+    const { error } = await supabase.from("services").delete().eq("id", s.id);
+    if (error) setError(error.message);
+    load();
+  }
+
+  const paying = rows.filter((r) => r.status === "paid");
+  const monthlyNow = paying.reduce((a, r) => a + (r.monthly_cost ?? 0) + (r.yearly_cost ?? 0) / 12, 0);
+  const launch = rows.filter((r) => r.needed_for_launch);
+  const launchMonthly = launch.reduce((a, r) => a + (r.monthly_cost ?? 0) + (r.yearly_cost ?? 0) / 12, 0);
+  const launchOnce = launch.reduce((a, r) => a + (r.one_time_cost ?? 0), 0);
+
+  const num = (v: string) => (v.trim() === "" ? null : Number(v));
+  const field = (s: Service, key: keyof Service, label: string, type: "text" | "number" | "url" | "date" = "text", wide = false) => (
+    <label className={`flex flex-col gap-1 text-[13px] font-medium text-muted ${wide ? "sm:col-span-2" : ""}`}>
+      {label}
+      <input className={input} type={type} step={type === "number" ? "0.01" : undefined} min={type === "number" ? 0 : undefined} defaultValue={(s[key] as string | number | null) ?? ""}
+        onBlur={(e) => { const v = type === "number" ? num(e.target.value) : e.target.value.trim() || null; if (v !== (s[key] ?? null)) save(s.id, { [key]: v } as Partial<Service>); }} />
+    </label>
+  );
+
+  return (
+    <div className="grid gap-6">
+      {error ? <p role="alert" className="text-danger text-sm">{error}</p> : null}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className={panel}><div className="text-[13px] text-muted">Spending now</div><div className="text-2xl font-bold tabular">{money(monthlyNow)}<span className="text-[15px] font-medium text-muted"> / month</span></div></div>
+        <div className={panel}><div className="text-[13px] text-muted">Needed at launch, ongoing</div><div className="text-2xl font-bold tabular">{money(launchMonthly)}<span className="text-[15px] font-medium text-muted"> / month</span></div></div>
+        <div className={panel}><div className="text-[13px] text-muted">Needed at launch, one-time</div><div className="text-2xl font-bold tabular">{money(launchOnce)}</div></div>
+      </div>
+      <p className="text-sm text-muted">Nothing is upgraded from here. Costs are what each service listed when they were checked; confirm the price before you sign up or upgrade.</p>
+      <table className="w-full text-[15px] bg-white rounded-2xl overflow-hidden border border-line">
+        <thead className="text-left border-b border-line">
+          <tr><th className={th}>Service</th><th className={th}>What it&apos;s for</th><th className={th}>Status</th><th className={th}>Cost</th><th className={th}>Needed at launch</th><th className={th}><span className="sr-only">Actions</span></th></tr>
+        </thead>
+        <tbody>
+          {rows.map((s) => (
+            <Fragment key={s.id}>
+              <tr className="border-t border-line align-top">
+                <td className="px-4 py-3 font-semibold">{s.url ? <a className="underline decoration-line underline-offset-4 hover:decoration-ink" href={s.url} target="_blank" rel="noreferrer">{s.name}</a> : s.name}<div className="text-[13px] font-normal text-muted">{s.plan}</div></td>
+                <td className="px-4 py-3 text-muted">{s.purpose}</td>
+                <td className="px-4 py-3">
+                  <select className={input} aria-label={`Status of ${s.name}`} value={s.status} onChange={(e) => save(s.id, { status: e.target.value as Service["status"] })}>
+                    {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                </td>
+                <td className="px-4 py-3 tabular whitespace-nowrap">
+                  {s.monthly_cost ? <div>{money(s.monthly_cost)} / month</div> : null}
+                  {s.yearly_cost ? <div>{money(s.yearly_cost)} / year</div> : null}
+                  {s.one_time_cost ? <div>{money(s.one_time_cost)} once</div> : null}
+                  {!s.monthly_cost && !s.yearly_cost && !s.one_time_cost ? <span className="text-muted">$0</span> : null}
+                </td>
+                <td className="px-4 py-3"><input type="checkbox" className="size-5 accent-[#1F4D3A]" aria-label={`${s.name} is needed at launch`} checked={s.needed_for_launch} onChange={(e) => save(s.id, { needed_for_launch: e.target.checked })} /></td>
+                <td className="px-4 py-3"><button className={secondary} aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>{open === s.id ? "Close" : "Edit"}</button></td>
+              </tr>
+              {open === s.id ? (
+                <tr className="bg-evergreen-soft/40">
+                  <td colSpan={6} className="px-4 py-4">
+                    <div className="grid gap-3 sm:grid-cols-4">
+                      {field(s, "name", "Name")}
+                      {field(s, "plan", "Current plan")}
+                      {field(s, "purpose", "What it's for", "text", true)}
+                      {field(s, "monthly_cost", "Monthly cost ($)", "number")}
+                      {field(s, "yearly_cost", "Yearly cost ($)", "number")}
+                      {field(s, "one_time_cost", "One-time cost ($)", "number")}
+                      {field(s, "checked_on", "Price checked on", "date")}
+                      {field(s, "limits", "Free plan limits", "text", true)}
+                      {field(s, "upgrade_option", "Upgrade option and price", "text", true)}
+                      {field(s, "url", "Pricing page", "url", true)}
+                      {field(s, "notes", "Notes", "text", true)}
+                    </div>
+                    <div className="mt-4"><button className={danger} onClick={() => remove(s)}>Remove from list</button></div>
+                  </td>
+                </tr>
+              ) : null}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+      <form onSubmit={add} className={`${panel} flex flex-wrap gap-3 items-end`}>
+        <label className="flex flex-col gap-1 text-[13px] font-medium text-muted">Add a service<input className={`${input} w-64`} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Name…" /></label>
+        <button className={primary} type="submit">Add</button>
+      </form>
     </div>
   );
 }
