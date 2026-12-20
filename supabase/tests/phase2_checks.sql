@@ -68,8 +68,11 @@ begin
 
   -- Pages: who can post
   perform pg_temp.as_user('jordan@demo.example.edu');   -- soccer member, not captain
-  begin insert into public.posts(body, group_id) values ('hi team', soccer); perform pg_temp.ok('member cannot post on leaders-only team page', false);
-  exception when others then perform pg_temp.ok('member cannot post on leaders-only team page', true); end;
+  -- Phase 2.4: anyone on the roster can post to the page; only announcements stay with leaders.
+  begin insert into public.posts(body, group_id) values ('hi team', soccer); perform pg_temp.ok('roster member can post on the team page', true);
+  exception when others then perform pg_temp.ok('roster member can post on the team page', false); end;
+  begin insert into public.posts(body, group_id, kind) values ('hi team', soccer, 'announcement'); perform pg_temp.ok('member cannot post team announcements', false);
+  exception when others then perform pg_temp.ok('member cannot post team announcements', true); end;
   begin insert into public.posts(body, group_id, kind) values ('Meeting moved', film, 'post');
     perform pg_temp.ok('club member can post', true);
   exception when others then perform pg_temp.ok('club member can post', false); end;

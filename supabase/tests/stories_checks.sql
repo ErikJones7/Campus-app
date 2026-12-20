@@ -70,10 +70,15 @@ begin
     insert into public.stories(author_id, image_path, group_id) values (jordan, demo || '/' || jordan || '/x.jpg', soccer);
     perform pg_temp.ok('plain team member cannot post an official team story', false);
   exception when others then perform pg_temp.ok('plain team member cannot post an official team story', true); end;
+  begin
+    insert into public.stories(author_id, image_path, group_id) values (jordan, demo || '/' || jordan || '/f0.jpg', film);
+    perform pg_temp.ok('club president needs to be story manager to post official stories', false);
+  exception when others then perform pg_temp.ok('club president needs to be story manager to post official stories', true); end;
+  perform public.set_social_manager(film, jordan, true);
   insert into public.stories(author_id, image_path, group_id, audience)
     values (jordan, demo || '/' || jordan || '/film.jpg', film, 'friends') returning id into s_page;
   select audience = 'campus' into b from public.stories where id = s_page;
-  perform pg_temp.ok('club president can post an official story, shown campus-wide', b);
+  perform pg_temp.ok('club president as story manager posts an official story, shown campus-wide', b);
   begin
     insert into public.stories(author_id, image_path, group_id) values (jordan, demo || '/' || jordan || '/y.jpg', y2028);
     perform pg_temp.ok('class page story needs the class president', false);
@@ -173,13 +178,18 @@ begin
     perform public.request_leadership(y2028, 'Class President', null);
     perform pg_temp.ok('only that class year can ask to be president', false);
   exception when others then perform pg_temp.ok('only that class year can ask to be president', true); end;
-  perform pg_temp.as_user('priya@demo.example.edu');
-  perform public.request_leadership(y2028, null, 'Elected in October');
+  -- The demo data already makes Priya class president; only run the request flow if she isn't yet.
   perform set_config('role', 'postgres', true);
-  select id into req from public.leader_requests where group_id = y2028 and user_id = priya;
-  perform pg_temp.as_user('alex@demo.example.edu');
-  perform public.mod_resolve_leader_request(req, true);
+  if not exists (select 1 from public.group_members where group_id = y2028 and user_id = priya and role = 'leader') then
+    perform pg_temp.as_user('priya@demo.example.edu');
+    perform public.request_leadership(y2028, null, 'Elected in October');
+    perform set_config('role', 'postgres', true);
+    select id into req from public.leader_requests where group_id = y2028 and user_id = priya;
+    perform pg_temp.as_user('alex@demo.example.edu');
+    perform public.mod_resolve_leader_request(req, true);
+  end if;
   perform pg_temp.as_user('priya@demo.example.edu');
+  perform public.set_social_manager(y2028, priya, true);
   insert into public.stories(author_id, image_path, group_id) values (priya, demo || '/' || priya || '/c.jpg', y2028) returning id into s_year;
   perform pg_temp.ok('approved class president posts class stories', s_year is not null);
   perform public.set_member(y2028, jordan, 'manager', 'Social media');
