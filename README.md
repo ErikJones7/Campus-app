@@ -64,6 +64,19 @@ Plan: https://claude.ai/artifact/YKWfqTt85gY2ehHEp8pUA2
 - **Classes tab**: All classes and My classes.
 - Database: `supabase/migrations/20261220000013_stories_follows_events.sql` and `..._014_story_reports_queue.sql`. Checks: `supabase/tests/stories_checks.sql` (52 checks).
 
+## Phase 2.4: stories, photos, posting and pages
+
+- **Viewing stories:** 10 seconds each, smooth bar that restarts per story, tap left or right to move, hold to pause, swipe down to close.
+- **Posting stories:** camera opens first. Bottom left: latest photo (camera roll) and Templates (Sports, Clubs, Classes, Class year, Just me). Add text in 7 fonts and 9 colors, then drag, pinch and twist it. Pick Friends or Whole campus last. Video up to 60 seconds.
+- **Cropping:** our own cropper (`mobile/app/crop.tsx`) uses the real shape: 9:16 stories, round profile photos, 3:1 banners, 4:5 post photos.
+- **New post screen:** toolbar above the keyboard with photos (up to 4), camera, video (60 seconds, 50 MB) and files (PDF, Word, PowerPoint, Excel, text, up to 10 MB), plus "Post to" for Campus, your class year or a page.
+- **Pages:** anyone on the roster can post. Leaders post announcements. Only social media managers post the page's stories; a leader can turn that on for themselves.
+- **Tabs:** My teams / My clubs / My classes come first; Sports has All teams.
+- **Suggestions removed.** Old suggestions stay in the database, readable only by the owner.
+- **Admin site, Services and costs tab:** every third-party service, its plan, cost, free limits and upgrade price, with totals. Nothing is bought or upgraded from here.
+- Storage buckets: `avatars`, `post-images`, `post-videos` (50 MB, mp4/mov/webm), `post-files` (10 MB). The free Supabase plan has 1 GB total.
+- Security checks: `supabase/tests/media_checks.sql` (36), plus the earlier files.
+
 ## Agent skills
 
 `skills-lock.json` pins Taste Skill, Vercel's web-design-guidelines, and the Strix security-testing skills. Restore them with `npx skills install`. They are not applied to the app yet.
