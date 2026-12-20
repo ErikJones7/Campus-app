@@ -54,7 +54,7 @@ export default function CodeScreen() {
       <Text style={[styles.body, { color: colors.muted, marginTop: space(2), marginBottom: space(8) }]}>
         {usePassword
           ? `Signing in as ${email}.`
-          : `We sent a 6-digit code to ${email}${school ? ` to confirm you're at ${school}` : ''}. It expires in 15 minutes.`}
+          : `We sent a 6-digit code to ${email}${school ? ` to confirm you're at ${school}` : ''}. It expires in 1 hour.`}
       </Text>
       {usePassword ? (
         <Field label="Password" secureTextEntry value={password} onChangeText={setPassword} onSubmitEditing={verify} autoCapitalize="none" />

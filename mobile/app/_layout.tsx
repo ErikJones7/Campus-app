@@ -30,19 +30,13 @@ function RootStack() {
     if (!loading) SplashScreen.hideAsync();
   }, [loading]);
 
-  if (loading) return null;
+  if (loading || (session && !profile)) return null;
 
   const signedIn = !!session && !!profile;
   const ready = signedIn && profile!.onboarded && !profile!.banned_at;
 
   return (
     <Stack screenOptions={{ headerBackTitle: 'Back', headerTintColor: colors.primary, headerTitleStyle: { color: colors.text } }}>
-      <Stack.Protected guard={!session}>
-        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-      </Stack.Protected>
-      <Stack.Protected guard={signedIn && !ready}>
-        <Stack.Screen name="onboarding" options={{ title: 'Set up your profile', headerBackVisible: false }} />
-      </Stack.Protected>
       <Stack.Protected guard={ready}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="compose" options={{ presentation: 'modal', title: 'New post' }} />
@@ -55,6 +49,12 @@ function RootStack() {
         <Stack.Screen name="settings/edit-profile" options={{ title: 'Edit profile' }} />
         <Stack.Screen name="settings/blocked" options={{ title: 'Blocked people' }} />
         <Stack.Screen name="settings/delete-account" options={{ title: 'Delete account' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={!session}>
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && !ready}>
+        <Stack.Screen name="onboarding" options={{ title: 'Set up your profile', headerBackVisible: false }} />
       </Stack.Protected>
       <Stack.Screen name="contact" options={{ title: 'Contact us' }} />
       <Stack.Screen name="+not-found" />
