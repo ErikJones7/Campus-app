@@ -1,0 +1,82 @@
+import type { Session } from '@supabase/supabase-js';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { supabase } from './supabase';
+import type { Profile, School } from './types';
+
+type SessionState = {
+  loading: boolean;
+  session: Session | null;
+  profile: Profile | null;
+  school: School | null;
+  refreshProfile: () => Promise<void>;
+  signOut: () => Promise<void>;
+};
+
+const Ctx = createContext<SessionState | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [loading, setLoading] = useState(true);
+  const [session, setSession] = useState<Session | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [school, setSchool] = useState<School | null>(null);
+
+  const loadProfile = useCallback(async (s: Session | null) => {
+    if (!s) {
+      setProfile(null);
+      setSchool(null);
+      return;
+    }
+    const { data: p } = await supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle();
+    setProfile((p as Profile) ?? null);
+    if (p) {
+      const { data: sc } = await supabase
+        .from('schools')
+        .select('id,name,short_name,is_review_school,anonymous_suggestions')
+        .eq('id', p.school_id)
+        .maybeSingle();
+      setSchool((sc as School) ?? null);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!active) return;
+      setSession(data.session);
+      await loadProfile(data.session);
+      setLoading(false);
+    });
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+      setSession(s);
+      // Defer the query so it doesn't run inside the auth callback.
+      setTimeout(() => loadProfile(s), 0);
+    });
+    return () => {
+      active = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [loadProfile]);
+
+  const refreshProfile = useCallback(async () => {
+    const { data } = await supabase.auth.getSession();
+    await loadProfile(data.session);
+  }, [loadProfile]);
+
+  const signOut = useCallback(async () => {
+    await supabase.auth.signOut();
+    setProfile(null);
+    setSchool(null);
+  }, []);
+
+  return (
+    <Ctx.Provider value={{ loading, session, profile, school, refreshProfile, signOut }}>{children}</Ctx.Provider>
+  );
+}
+
+export function useSession() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useSession must be used inside SessionProvider');
+  return v;
+}
+
+export const isModerator = (p: Profile | null) => p?.role === 'ambassador' || p?.role === 'owner';

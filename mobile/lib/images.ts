@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react';
+import { supabase } from './supabase';
+
+type Bucket = 'avatars' | 'post-images';
+
+// Photos live under <school>/<user>/<file> so storage rules can check both.
+export async function uploadImage(bucket: Bucket, schoolId: string, userId: string, uri: string, mimeType?: string | null) {
+  const res = await fetch(uri);
+  const body = await res.arrayBuffer();
+  const type = mimeType || res.headers.get('content-type') || 'image/jpeg';
+  const ext = type.includes('png') ? 'png' : type.includes('webp') ? 'webp' : type.includes('heic') ? 'heic' : 'jpg';
+  const path = `${schoolId}/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType: type, upsert: false });
+  if (error) throw error;
+  return path;
+}
+
+const cache = new Map<string, { url: string; expires: number }>();
+
+export async function signedUrls(bucket: Bucket, paths: string[]) {
+  const now = Date.now();
+  const missing = paths.filter((p) => !cache.has(`${bucket}/${p}`) || cache.get(`${bucket}/${p}`)!.expires < now);
+  if (missing.length) {
+    const { data } = await supabase.storage.from(bucket).createSignedUrls(missing, 60 * 60);
+    data?.forEach((d) => {
+      if (d.signedUrl && d.path) cache.set(`${bucket}/${d.path}`, { url: d.signedUrl, expires: now + 55 * 60 * 1000 });
+    });
+  }
+  return paths.map((p) => cache.get(`${bucket}/${p}`)?.url ?? null);
+}
+
+export function useSignedUrls(bucket: Bucket, paths: (string | null | undefined)[]) {
+  const clean = paths.filter(Boolean) as string[];
+  const key = clean.join('|');
+  const [urls, setUrls] = useState<(string | null)[]>([]);
+  useEffect(() => {
+    let live = true;
+    if (!clean.length) {
+      setUrls([]);
+      return;
+    }
+    signedUrls(bucket, clean).then((u) => live && setUrls(u));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bucket, key]);
+  return urls;
+}
+
+// Used before account deletion: storage files are removed through the API.
+export async function deleteAllMyImages(schoolId: string, userId: string) {
+  for (const bucket of ['avatars', 'post-images'] as Bucket[]) {
+    const { data } = await supabase.storage.from(bucket).list(`${schoolId}/${userId}`, { limit: 1000 });
+    if (data?.length) {
+      await supabase.storage.from(bucket).remove(data.map((f) => `${schoolId}/${userId}/${f.name}`));
+    }
+  }
+}

@@ -1,0 +1,51 @@
+import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import type { ReactNode } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { styles } from '@/components/ui';
+import { APP_NAME, PRIVACY_URL, TERMS_URL } from '@/constants/config';
+import { colors, space } from '@/constants/theme';
+import { useSession } from '@/lib/session';
+
+function Row({ label, onPress, danger }: { label: string; onPress: () => void; danger?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ padding: space(4), backgroundColor: pressed ? colors.bg : colors.card, borderBottomWidth: 1, borderColor: colors.border })}>
+      <Text style={{ fontSize: 16, color: danger ? colors.danger : colors.text }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={{ marginTop: space(6) }}>
+      <Text style={[styles.muted, { paddingHorizontal: space(4), marginBottom: space(2), textTransform: 'uppercase', fontSize: 12 }]}>{title}</Text>
+      <View style={{ borderTopWidth: 1, borderColor: colors.border }}>{children}</View>
+    </View>
+  );
+}
+
+export default function Settings() {
+  const { session, school, signOut } = useSession();
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: space(16) }}>
+      <Section title="Account">
+        <Row label="Edit profile" onPress={() => router.push('/settings/edit-profile')} />
+        <Row label="Blocked people" onPress={() => router.push('/settings/blocked')} />
+      </Section>
+      <Section title="Help and legal">
+        <Row label="Contact us" onPress={() => router.push('/contact')} />
+        <Row label="Community Guidelines and Terms" onPress={() => WebBrowser.openBrowserAsync(TERMS_URL)} />
+        <Row label="Privacy Policy" onPress={() => WebBrowser.openBrowserAsync(PRIVACY_URL)} />
+      </Section>
+      <Section title="Session">
+        <Row label="Sign out" onPress={signOut} />
+        <Row label="Delete account" danger onPress={() => router.push('/settings/delete-account')} />
+      </Section>
+      <Text style={[styles.muted, { textAlign: 'center', marginTop: space(8) }]}>
+        Signed in as {session?.user.email}
+        {'\n'}
+        {school?.name} · {APP_NAME}
+      </Text>
+    </ScrollView>
+  );
+}

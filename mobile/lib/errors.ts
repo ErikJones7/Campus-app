@@ -1,0 +1,21 @@
+// Turns database error codes into messages a student can act on.
+export function friendlyError(err: unknown): string {
+  const msg = String((err as any)?.message ?? err ?? '');
+  if (msg.includes('content_blocked')) return 'That post contains language that isn\'t allowed here. Please edit it and try again.';
+  if (msg.includes('muted_until')) {
+    const until = msg.split('muted_until:')[1];
+    const when = until ? new Date(until).toLocaleString() : 'later';
+    return `You've been muted by a moderator and can post again after ${when}.`;
+  }
+  if (msg.includes('banned')) return 'This account has been banned.';
+  if (msg.includes('finish_profile_first')) return 'Finish setting up your profile first.';
+  if (msg.includes('anonymous_limit')) return 'You can post up to 3 anonymous suggestions a day.';
+  if (msg.includes('anonymous_off')) return 'Anonymous suggestions are turned off at your school.';
+  if (msg.includes('wrong_school') || msg.includes('not_found')) return 'That content isn\'t available.';
+  if (msg.includes('not_allowed')) return 'You don\'t have permission to do that.';
+  if (msg.includes('signup_rejected')) return 'That email can\'t be used to join.';
+  if (msg.includes('Token has expired') || msg.includes('otp_expired') || msg.includes('invalid')) return 'That code is wrong or has expired. Request a new one.';
+  if (msg.includes('rate limit') || msg.includes('over_email_send_rate_limit')) return 'Too many tries. Wait a minute and try again.';
+  if (msg.includes('Network request failed') || msg.includes('Failed to fetch')) return 'No connection. Check your internet and try again.';
+  return msg || 'Something went wrong. Please try again.';
+}
