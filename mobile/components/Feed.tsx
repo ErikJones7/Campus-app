@@ -62,7 +62,7 @@ export function Feed({ authorId, groupId, schoolFeed, canManage, showGroup, head
         </>
       }
       ListEmptyComponent={loading ? <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} /> : <Empty title={emptyTitle} body={emptyBody} />}
-      contentContainerStyle={{ paddingTop: space(3), paddingBottom: space(24) }}
+      contentContainerStyle={{ paddingBottom: space(24) }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); refresh(); }} />}
       onEndReached={loadMore}
       onEndReachedThreshold={0.5}

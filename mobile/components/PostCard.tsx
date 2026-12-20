@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { colors, space } from '@/constants/theme';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
+import { colors, radius, space, T } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { useSignedUrls } from '@/lib/images';
 import { isModerator, useSession } from '@/lib/session';
@@ -10,7 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { timeAgo } from '@/lib/time';
 import type { Post } from '@/lib/types';
 import { Avatar } from './Avatar';
-import { ActionSheet, Badge, Card, Confirm, Icon, icons, type SheetAction } from './ui';
+import { ActionSheet, Confirm, Icon, icons, type SheetAction } from './ui';
 
 const KIND_BADGE = {
   question: { label: 'Question', icon: icons.question },
@@ -82,7 +83,7 @@ export function PostCard({ post, liked, onChanged, linkToDetail = true, canManag
   if (mine || mod || (canManage && post.group_id)) actions.push({ label: 'Delete post', destructive: true, onPress: () => setConfirm('delete') });
 
   return (
-    <Card style={{ marginHorizontal: space(3), marginBottom: space(3), padding: space(4) }}>
+    <View style={{ paddingHorizontal: space(4), paddingVertical: space(4), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line }}>
       {post.hidden ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), marginBottom: space(2) }}>
           <Icon name={icons.eyeOff} size={16} color={colors.warning} />
@@ -92,41 +93,41 @@ export function PostCard({ post, liked, onChanged, linkToDetail = true, canManag
       {post.kind !== 'post' || (showGroup && post.group) ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), marginBottom: space(2), flexWrap: 'wrap' }}>
           {post.kind !== 'post' ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(1), backgroundColor: colors.accentSoft, borderRadius: 999, paddingHorizontal: space(2), paddingVertical: 2 }}>
-              <Icon name={KIND_BADGE[post.kind].icon} size={13} color={colors.accentText} />
-              <Text style={{ color: colors.accentText, fontSize: 12, fontWeight: '700' }}>{KIND_BADGE[post.kind].label}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(1.5) }}>
+              <Icon name={KIND_BADGE[post.kind].icon} size={14} color={colors.accentInk} />
+              <Text style={{ color: colors.accentInk, fontSize: 13, fontWeight: '600' }}>{KIND_BADGE[post.kind].label}</Text>
             </View>
           ) : null}
           {showGroup && post.group ? (
-            <Pressable onPress={() => router.push(`/group/${post.group!.id}`)} hitSlop={6}>
-              <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>in {post.group.name}</Text>
+            <Pressable accessibilityRole="link" onPress={() => router.push(`/group/${post.group!.id}`)} hitSlop={10}>
+              <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '500' }}>in {post.group.name}</Text>
             </Pressable>
           ) : null}
         </View>
       ) : null}
       {post.flagged && mod ? <Text style={{ color: colors.warning, fontSize: 13, marginBottom: space(2) }}>Flagged by the keyword filter</Text> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Pressable onPress={() => router.push(`/user/${post.author_id}`)} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: space(3) }}>
+        <Pressable accessibilityRole="link" accessibilityLabel={`${post.author?.display_name || 'Student'}, view profile`} onPress={() => router.push(`/user/${post.author_id}`)} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: space(3) }}>
           <Avatar path={post.author?.avatar_path} name={post.author?.display_name} />
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
               <Text style={{ fontWeight: '600', fontSize: 15, color: colors.text }}>{post.author?.display_name || 'Student'}</Text>
-              {post.author?.role === 'ambassador' ? <Badge text="Ambassador" /> : null}
+              {post.author?.role === 'ambassador' ? <Text style={{ color: colors.primary, fontSize: 13, fontWeight: '500' }}>Ambassador</Text> : null}
             </View>
-            <Text style={{ color: colors.muted, fontSize: 12 }}>
+            <Text style={{ color: colors.muted, fontSize: 13 }}>
               {post.author?.class_year ? `Class of ${post.author.class_year} · ` : ''}
               {timeAgo(post.created_at)}
             </Text>
           </View>
         </Pressable>
         {actions.length ? (
-          <Pressable accessibilityLabel="Post options" hitSlop={12} onPress={() => setMenu(true)}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Post options" onPress={() => setMenu(true)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -space(2) }}>
             <Icon name={icons.more} color={colors.muted} />
           </Pressable>
         ) : null}
       </View>
-      <Pressable disabled={!linkToDetail} onPress={() => router.push(`/post/${post.id}`)}>
-        {post.body ? <Text style={{ fontSize: 16, color: colors.text, lineHeight: 22, marginTop: space(3) }}>{post.body}</Text> : null}
+      <Pressable accessibilityRole={linkToDetail ? 'link' : undefined} accessibilityHint={linkToDetail ? 'Opens the post and its comments' : undefined} disabled={!linkToDetail} onPress={() => router.push(`/post/${post.id}`)}>
+        {post.body ? <Text style={[T.body, { marginTop: space(2) }]}>{post.body}</Text> : null}
         {urls.length ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(1), marginTop: space(3) }}>
             {urls.map((u, i) =>
@@ -134,7 +135,7 @@ export function PostCard({ post, liked, onChanged, linkToDetail = true, canManag
                 <Image
                   key={i}
                   source={{ uri: u }}
-                  style={{ width: urls.length === 1 ? '100%' : '49%', aspectRatio: urls.length === 1 ? 4 / 3 : 1, borderRadius: 8, backgroundColor: colors.bg }}
+                  style={{ width: urls.length === 1 ? '100%' : '49%', aspectRatio: urls.length === 1 ? 4 / 3 : 1, borderRadius: radius, backgroundColor: colors.line }}
                   contentFit="cover"
                 />
               ) : null,
@@ -142,14 +143,19 @@ export function PostCard({ post, liked, onChanged, linkToDetail = true, canManag
           </View>
         ) : null}
       </Pressable>
-      <View style={{ flexDirection: 'row', gap: space(6), marginTop: space(3) }}>
-        <Pressable accessibilityLabel={isLiked ? 'Unlike' : 'Like'} onPress={toggleLike} style={{ flexDirection: 'row', alignItems: 'center', gap: space(1.5) }}>
+      <View style={{ flexDirection: 'row', gap: space(4), marginTop: space(1), marginLeft: -space(2), marginBottom: -space(2) }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: isLiked }}
+          accessibilityLabel={`${isLiked ? 'Unlike' : 'Like'}, ${likes} like${likes === 1 ? '' : 's'}`}
+          onPress={toggleLike}
+          style={styles2.action}>
           <Icon name={isLiked ? icons.heartFill : icons.heart} size={20} color={isLiked ? colors.danger : colors.muted} />
-          <Text style={{ color: colors.muted }}>{likes}</Text>
+          <Text style={styles2.count}>{likes}</Text>
         </Pressable>
-        <Pressable accessibilityLabel="Comments" onPress={() => router.push(`/post/${post.id}`)} style={{ flexDirection: 'row', alignItems: 'center', gap: space(1.5) }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Comments, ${post.comment_count}`} onPress={() => router.push(`/post/${post.id}`)} style={styles2.action}>
           <Icon name={icons.comment} size={20} color={colors.muted} />
-          <Text style={{ color: colors.muted }}>{post.comment_count}</Text>
+          <Text style={styles2.count}>{post.comment_count}</Text>
         </Pressable>
       </View>
       <ActionSheet visible={menu} onClose={() => setMenu(false)} actions={actions} />
@@ -171,8 +177,13 @@ export function PostCard({ post, liked, onChanged, linkToDetail = true, canManag
         onCancel={() => setConfirm(null)}
         onConfirm={doBlock}
       />
-    </Card>
+    </View>
   );
 }
+
+const styles2 = StyleSheet.create({
+  action: { flexDirection: 'row', alignItems: 'center', gap: space(1.5), minHeight: 44, minWidth: 44, paddingHorizontal: space(2) },
+  count: { color: colors.muted, fontSize: 14, fontVariant: ['tabular-nums'] },
+});
 
 export const POST_SELECT = '*, author:profiles!posts_author_id_fkey(id, display_name, avatar_path, role, class_year), group:groups!posts_group_id_fkey(id, name, kind)';

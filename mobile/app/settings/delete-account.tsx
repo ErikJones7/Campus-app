@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
+import { ScrollView } from 'react-native';
+import { Text } from '@/components/Text';
 import { Button, Confirm, ErrorText, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';

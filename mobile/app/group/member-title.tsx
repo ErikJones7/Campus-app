@@ -23,7 +23,7 @@ export default function MemberTitle() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: space(5) }}>
       <Stack.Screen options={{ title: 'Title' }} />
-      <Field label="Title shown on the page" value={title} onChangeText={setTitle} placeholder="Treasurer, Goalkeeper, #12..." maxLength={40} autoFocus />
+      <Field label="Title shown on the page" value={title} onChangeText={setTitle} placeholder="Treasurer, Goalkeeper, #12…" maxLength={40} autoFocus />
       <ErrorText>{error}</ErrorText>
       <Button title="Save" onPress={save} loading={busy} />
     </ScrollView>

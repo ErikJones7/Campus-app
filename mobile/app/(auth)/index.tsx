@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, ErrorText, Field, styles } from '@/components/ui';
 import { APP_NAME } from '@/constants/config';
@@ -44,7 +45,7 @@ export default function EmailScreen() {
     <SafeAreaView style={styles.screen}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={{ padding: space(6), paddingTop: space(16), flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-          <Text style={{ fontSize: 34, fontWeight: '800', color: colors.primary }}>{APP_NAME}</Text>
+          <Text style={{ fontSize: 36, lineHeight: 42, fontWeight: '700', color: colors.primary }}>{APP_NAME}</Text>
           <Text style={[styles.body, { marginTop: space(2), marginBottom: space(10), color: colors.muted }]}>
             Your school's own social network. Only students from your school can see what you post.
           </Text>

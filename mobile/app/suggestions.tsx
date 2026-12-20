@@ -1,8 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { SuggestionCard } from '@/components/SuggestionCard';
-import { Button, Empty, ErrorText, styles } from '@/components/ui';
+import { Button, Empty, ErrorText, Segmented, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { SUGGESTION_SELECT } from '@/lib/suggestions';
@@ -59,17 +60,8 @@ export default function Suggestions() {
               Suggest changes to your school and upvote the ones you want. Student ambassadors take the most popular suggestions to the administration in person.
             </Text>
             <Button title="Make a suggestion" onPress={() => router.push('/new-suggestion')} />
-            <View style={{ flexDirection: 'row', gap: space(2), marginTop: space(4) }}>
-              {tabs.map((t) => (
-                <Pressable
-                  key={t.key}
-                  onPress={() => setSort(t.key)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: sort === t.key }}
-                  style={{ paddingHorizontal: space(3), paddingVertical: space(1.5), borderRadius: 999, backgroundColor: sort === t.key ? colors.primary : colors.card, borderWidth: 1, borderColor: sort === t.key ? colors.primary : colors.border }}>
-                  <Text style={{ color: sort === t.key ? '#fff' : colors.text, fontSize: 13, fontWeight: '600' }}>{t.label}</Text>
-                </Pressable>
-              ))}
+            <View style={{ marginTop: space(4), marginHorizontal: -space(4) }}>
+              <Segmented options={tabs} value={sort} onChange={setSort} />
             </View>
             <ErrorText>{error}</ErrorText>
           </View>

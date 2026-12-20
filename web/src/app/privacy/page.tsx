@@ -6,8 +6,7 @@ export const metadata = { title: `Privacy Policy · ${APP_NAME}` };
 export default function Privacy() {
   return (
     <div className="mx-auto max-w-3xl px-5 py-14 prose-page">
-      <h1 className="text-3xl font-bold">Privacy Policy</h1>
-      <p className="text-sm text-gray-500">Last updated {LAST_UPDATED}. Draft pending legal review.</p>
+      <h1 className="text-[28px] leading-tight sm:text-3xl font-bold">Privacy Policy</h1>
 
       <h2>What we collect</h2>
       <ul>
@@ -41,7 +40,8 @@ export default function Privacy() {
       <p>{APP_NAME} is for college students 18 and older and is not directed to children.</p>
 
       <h2>Contact</h2>
-      <p>{OPERATOR}. Privacy questions or data requests: <a className="text-[#1F4D3A] underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+      <p>{OPERATOR}. Privacy questions or data requests: <a className="text-evergreen underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+      <p className="mt-12 pt-6 border-t border-line text-sm text-muted">Last updated {LAST_UPDATED}. Draft pending legal review.</p>
     </div>
   );
 }

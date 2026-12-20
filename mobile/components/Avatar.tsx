@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/components/Text';
 import { colors } from '@/constants/theme';
 import { useSignedUrls } from '@/lib/images';
 

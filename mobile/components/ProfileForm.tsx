@@ -1,7 +1,8 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Link } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { TERMS_URL } from '@/constants/config';
 import { accents, colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
@@ -92,7 +93,7 @@ export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; on
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: space(6) }} keyboardShouldPersistTaps="handled">
       {mode === 'edit' ? (
-        <Pressable onPress={() => pickPhoto('banner')} accessibilityLabel="Change banner" style={{ marginHorizontal: -space(6), marginTop: -space(6), marginBottom: space(4) }}>
+        <Pressable accessibilityRole="button" onPress={() => pickPhoto('banner')} accessibilityLabel="Change banner" style={{ marginHorizontal: -space(6), marginTop: -space(6), marginBottom: space(4) }}>
           <Banner path={banner} height={110} color={accents[accent as keyof typeof accents] ?? colors.primary} />
           <Text style={{ position: 'absolute', right: space(3), bottom: space(2), color: '#fff', fontWeight: '700', backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: space(2), paddingVertical: 2, borderRadius: 6 }}>
             {banner ? 'Change banner' : 'Add a banner'}
@@ -104,7 +105,7 @@ export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; on
           You're verified as a student at {school?.name ?? 'your school'}. Classmates will see this profile.
         </Text>
       ) : null}
-      <Pressable onPress={() => pickPhoto('avatar')} style={{ alignItems: 'center', marginBottom: space(6) }} accessibilityLabel="Change profile photo">
+      <Pressable accessibilityRole="button" onPress={() => pickPhoto('avatar')} style={{ alignItems: 'center', marginBottom: space(6) }} accessibilityLabel="Change profile photo">
         <Avatar path={avatar} name={name} size={88} />
         <Text style={{ color: colors.primary, marginTop: space(2) }}>{avatar ? 'Change photo' : 'Add a photo'}</Text>
       </Pressable>
@@ -138,7 +139,7 @@ export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; on
                 accessibilityLabel={k}
                 accessibilityState={{ selected: accent === k }}
                 onPress={() => setAccent(k)}
-                style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c, borderWidth: accent === k ? 3 : 0, borderColor: colors.accent }}
+                style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c, borderWidth: accent === k ? 3 : 0, borderColor: colors.accent }}
               />
             ))}
           </View>

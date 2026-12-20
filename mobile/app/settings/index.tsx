@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import type { ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { styles } from '@/components/ui';
 import { APP_NAME, PRIVACY_URL, TERMS_URL } from '@/constants/config';
 import { colors, space } from '@/constants/theme';
@@ -18,7 +19,7 @@ function Row({ label, onPress, danger }: { label: string; onPress: () => void; d
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={{ marginTop: space(6) }}>
-      <Text style={[styles.muted, { paddingHorizontal: space(4), marginBottom: space(2), textTransform: 'uppercase', fontSize: 12 }]}>{title}</Text>
+      <Text style={[styles.muted, { paddingHorizontal: space(4), marginBottom: space(2), marginTop: space(4), fontSize: 14, fontWeight: '600', color: colors.text }]}>{title}</Text>
       <View style={{ borderTopWidth: 1, borderColor: colors.border }}>{children}</View>
     </View>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { FlatList, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Avatar } from '@/components/Avatar';
 import { Button, Empty, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';

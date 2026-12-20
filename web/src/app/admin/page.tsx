@@ -10,11 +10,13 @@ type Domain = { domain: string; school_id: string };
 type UserRow = { id: string; display_name: string; email: string; role: string; banned_at: string | null; muted_until: string | null; created_at: string };
 type QueueItem = { target_type: string; target_id: string; school_id: string; report_count: number; reasons: string[]; details: string[]; last_reported: string; preview: string | null; author_id: string | null; author_name: string | null; hidden: boolean; anonymous: boolean };
 
-const btn = "px-3 py-1.5 rounded-lg text-sm font-semibold border";
-const primary = `${btn} bg-[#1F4D3A] text-white border-[#1F4D3A] hover:bg-[#163A2B]`;
-const secondary = `${btn} bg-white border-gray-300 hover:bg-gray-50`;
-const danger = `${btn} bg-red-700 text-white border-red-700 hover:bg-red-800`;
-const input = "border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white";
+const btn = "inline-flex items-center justify-center min-h-10 px-4 rounded-xl text-[15px] font-semibold border transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+const primary = `${btn} bg-evergreen text-white border-evergreen hover:bg-evergreen-dark`;
+const secondary = `${btn} bg-white text-ink border-line hover:bg-evergreen-soft`;
+const danger = `${btn} bg-danger text-white border-danger hover:bg-danger/90`;
+const input = "min-h-10 border border-line rounded-xl px-3 py-2 text-[15px] bg-white text-ink placeholder:text-muted";
+const panel = "bg-white border border-line rounded-2xl p-5";
+const th = "px-4 py-3 text-[13px] font-medium text-muted";
 
 export default function AdminPage() {
   const [session, setSession] = useState<Session | null>(null);
@@ -34,7 +36,7 @@ export default function AdminPage() {
 
   if (!ready) return null;
   if (!session) return <SignIn />;
-  if (role === null) return <p className="p-10 text-gray-500">Loading…</p>;
+  if (role === null) return <p className="p-10 text-muted" aria-live="polite">Loading…</p>;
   if (role !== "owner")
     return (
       <div className="p-10">
@@ -56,11 +58,11 @@ function SignIn() {
   }
   return (
     <form onSubmit={go} className="mx-auto max-w-sm px-5 py-20 flex flex-col gap-3">
-      <h1 className="text-2xl font-bold mb-2">Owner admin</h1>
-      <input className={input} placeholder="Owner email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
-      <input className={input} placeholder="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-      {error ? <p className="text-red-700 text-sm">{error}</p> : null}
-      <button className={primary} type="submit">Sign in</button>
+      <h1 className="text-[28px] font-bold mb-2">Owner admin</h1>
+      <label className="flex flex-col gap-1 text-[13px] font-medium text-muted">Email<input className={input} type="email" name="email" spellCheck={false} value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required /></label>
+      <label className="flex flex-col gap-1 text-[13px] font-medium text-muted">Password<input className={input} type="password" name="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required /></label>
+      {error ? <p role="alert" className="text-danger text-sm">{error}</p> : null}
+      <button className={`${primary} mt-2`} type="submit">Sign in</button>
     </form>
   );
 }
@@ -68,20 +70,31 @@ function SignIn() {
 type Tab = "schools" | "reports" | "pages" | "filter" | "audit";
 
 function Dashboard({ email }: { email: string }) {
-  const [tab, setTab] = useState<Tab>("schools");
+  const [tab, setTabState] = useState<Tab>("schools");
+  // Keep the open tab in the address so it survives a refresh and can be bookmarked.
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab") as Tab | null;
+    if (t && ["schools", "reports", "pages", "filter", "audit"].includes(t)) setTabState(t);
+  }, []);
+  const setTab = (t: Tab) => {
+    setTabState(t);
+    const u = new URL(window.location.href);
+    u.searchParams.set("tab", t);
+    window.history.replaceState(null, "", u);
+  };
   const tabs: [Tab, string][] = [["schools", "Schools and users"], ["reports", "Reports"], ["pages", "Import pages"], ["filter", "Keyword filter"], ["audit", "Audit log"]];
   return (
     <div className="mx-auto max-w-6xl px-5 py-8">
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold">Owner admin</h1>
-        <div className="text-sm text-gray-500 flex items-center gap-3">
+        <h1 className="text-[28px] font-bold">Owner admin</h1>
+        <div className="text-sm text-muted flex items-center gap-3">
           {email}
           <button className={secondary} onClick={() => supabase.auth.signOut()}>Sign out</button>
         </div>
       </div>
-      <div className="flex gap-2 mb-6">
+      <div role="tablist" aria-label="Admin sections" className="flex flex-wrap gap-1 mb-8 border-b border-line">
         {tabs.map(([k, label]) => (
-          <button key={k} onClick={() => setTab(k)} className={tab === k ? primary : secondary}>{label}</button>
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`min-h-11 px-3 -mb-px border-b-[3px] text-[15px] transition-colors ${tab === k ? "border-apricot text-ink font-medium" : "border-transparent text-muted font-medium hover:text-ink"}`}>{label}</button>
         ))}
       </div>
       {tab === "schools" && <Schools />}
@@ -140,44 +153,45 @@ function Schools() {
 
   return (
     <div className="grid gap-6">
-      {error ? <p className="text-red-700 text-sm">{error}</p> : null}
-      <table className="w-full text-sm bg-white rounded-xl overflow-hidden border border-gray-200">
-        <thead className="bg-gray-50 text-left">
-          <tr><th className="p-3">School</th><th className="p-3">Email domains</th><th className="p-3">Students only from</th><th className="p-3">Status</th><th className="p-3">Users</th><th className="p-3">Anonymous suggestions</th><th className="p-3"></th></tr>
+      {error ? <p className="text-danger text-sm">{error}</p> : null}
+      <table className="w-full text-[15px] bg-white rounded-2xl overflow-hidden border border-line">
+        <thead className="text-left border-b border-line">
+          <tr><th className={th}>School</th><th className={th}>Email domains</th><th className={th}>Students only from</th><th className={th}>Status</th><th className={th}>Users</th><th className={th}>Anonymous suggestions</th><th className={th}><span className="sr-only">Actions</span></th></tr>
         </thead>
         <tbody>
           {schools.map((s) => (
-            <tr key={s.id} className="border-t border-gray-100">
-              <td className="p-3 font-semibold">{s.name}{s.is_review_school ? <span className="ml-2 text-xs text-gray-500">(App Review)</span> : null}</td>
-              <td className="p-3">{domains.filter((d) => d.school_id === s.id).map((d) => d.domain).join(", ")}</td>
-              <td className="p-3">
-                <input className={`${input} w-48`} defaultValue={s.student_email_domain ?? ""} placeholder="any address on the domain"
+            <tr key={s.id} className="border-t border-line">
+              <td className="px-4 py-3 font-semibold">{s.name}{s.is_review_school ? <span className="ml-2 text-[13px] text-muted">(App Review)</span> : null}</td>
+              <td className="px-4 py-3">{domains.filter((d) => d.school_id === s.id).map((d) => d.domain).join(", ")}</td>
+              <td className="px-4 py-3">
+                <input className={`${input} w-48`} aria-label={`Student email domain for ${s.name}`} spellCheck={false} defaultValue={s.student_email_domain ?? ""} placeholder="Any address…"
                   onBlur={(e) => { const v = e.target.value.trim().toLowerCase(); if (v !== (s.student_email_domain ?? "")) update(s.id, { student_email_domain: v || null }); }} />
               </td>
-              <td className="p-3">
-                <select className={input} value={s.status} onChange={(e) => update(s.id, { status: e.target.value as School["status"] })}>
+              <td className="px-4 py-3">
+                <select className={input} aria-label={`Status of ${s.name}`} value={s.status} onChange={(e) => update(s.id, { status: e.target.value as School["status"] })}>
                   <option value="waitlist">Waitlist</option>
                   <option value="live">Live</option>
                 </select>
               </td>
-              <td className="p-3">{counts[s.id] ?? 0}</td>
-              <td className="p-3"><input type="checkbox" checked={s.anonymous_suggestions} onChange={(e) => update(s.id, { anonymous_suggestions: e.target.checked })} /></td>
-              <td className="p-3"><button className={secondary} onClick={() => setSelected(selected === s.id ? null : s.id)}>{selected === s.id ? "Close" : "Users"}</button></td>
+              <td className="px-4 py-3 tabular">{counts[s.id] ?? 0}</td>
+              <td className="px-4 py-3"><input type="checkbox" className="size-5 accent-[#1F4D3A]" aria-label={`Allow anonymous suggestions at ${s.name}`} checked={s.anonymous_suggestions} onChange={(e) => update(s.id, { anonymous_suggestions: e.target.checked })} /></td>
+              <td className="px-4 py-3"><button className={secondary} aria-expanded={selected === s.id} onClick={() => setSelected(selected === s.id ? null : s.id)}>{selected === s.id ? "Close" : "Users"}</button></td>
             </tr>
           ))}
         </tbody>
       </table>
       {selected ? <Users schoolId={selected} /> : null}
-      <form onSubmit={addSchool} className="bg-white border border-gray-200 rounded-xl p-5 flex flex-wrap gap-3 items-end">
-        <div><div className="text-sm font-semibold mb-1">Add a school</div><input className={input} placeholder="School name" value={name} onChange={(e) => setName(e.target.value)} /></div>
-        <input className={input} placeholder="Email domain, e.g. mainecc.edu" value={domain} onChange={(e) => setDomain(e.target.value)} />
+      <form onSubmit={addSchool} className={`${panel} flex flex-wrap gap-3 items-end`}>
+        <h2 className="w-full text-lg font-semibold">Add a school</h2>
+        <label className="flex flex-col gap-1 text-[13px] font-medium text-muted">School name<input className={input} name="school-name" autoComplete="off" placeholder="e.g. Maine Community College…" value={name} onChange={(e) => setName(e.target.value)} /></label>
+        <label className="flex flex-col gap-1 text-[13px] font-medium text-muted">Email domain<input className={input} name="school-domain" autoComplete="off" spellCheck={false} placeholder="e.g. mainecc.edu…" value={domain} onChange={(e) => setDomain(e.target.value)} /></label>
         <button className={primary} type="submit">Add (starts on waitlist)</button>
       </form>
-      <div className="bg-white border border-gray-200 rounded-xl p-5">
-        <div className="font-semibold mb-2">Waitlist by email domain</div>
+      <div className={`${panel}`}>
+        <h2 className="text-lg font-semibold mb-2">Waitlist by email domain</h2>
         {waitlist.length ? (
           <ul className="text-sm">{waitlist.map((w) => <li key={w.domain}>{w.domain}: {w.signups}</li>)}</ul>
-        ) : <p className="text-sm text-gray-500">No waitlist sign-ups yet.</p>}
+        ) : <p className="text-sm text-muted">No waitlist sign-ups yet.</p>}
       </div>
     </div>
   );
@@ -201,21 +215,21 @@ function Users({ schoolId }: { schoolId: string }) {
 
   const ambassadors = rows.filter((r) => r.role === "ambassador").length;
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-5">
+    <div className={`${panel}`}>
       <div className="flex justify-between mb-3">
-        <div className="font-semibold">Users</div>
-        <div className={`text-sm ${ambassadors < 2 ? "text-amber-700" : "text-gray-500"}`}>{ambassadors} ambassador{ambassadors === 1 ? "" : "s"} (target: at least 2)</div>
+        <h2 className="text-lg font-semibold">Users</h2>
+        <div className={`text-sm ${ambassadors < 2 ? "text-warning" : "text-muted"}`}>{ambassadors} ambassador{ambassadors === 1 ? "" : "s"} (target: at least 2)</div>
       </div>
-      {error ? <p className="text-red-700 text-sm mb-2">{error}</p> : null}
+      {error ? <p className="text-danger text-sm mb-2">{error}</p> : null}
       <table className="w-full text-sm">
-        <thead className="text-left text-gray-500"><tr><th className="py-2">Name</th><th>Email</th><th>Role</th><th>Status</th><th>Joined</th><th></th></tr></thead>
+        <thead className="text-left text-[13px] font-medium text-muted"><tr><th className="py-2 font-medium">Name</th><th className="font-medium">Email</th><th className="font-medium">Role</th><th className="font-medium">Status</th><th className="font-medium">Joined</th><th><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>
           {rows.map((u) => (
-            <tr key={u.id} className="border-t border-gray-100">
+            <tr key={u.id} className="border-t border-line">
               <td className="py-2">{u.display_name || "(not set up)"}</td>
               <td>{u.email}</td>
               <td>{u.role}</td>
-              <td>{u.banned_at ? <span className="text-red-700">Banned</span> : u.muted_until && new Date(u.muted_until) > new Date() ? <span className="text-amber-700">Muted</span> : "Active"}</td>
+              <td>{u.banned_at ? <span className="text-danger">Banned</span> : u.muted_until && new Date(u.muted_until) > new Date() ? <span className="text-warning">Muted</span> : "Active"}</td>
               <td>{new Date(u.created_at).toLocaleDateString()}</td>
               <td className="py-2 flex gap-2 justify-end">
                 {u.role === "student" ? <button className={secondary} onClick={() => call("owner_set_role", { p_user: u.id, p_role: "ambassador" })}>Make ambassador</button> : null}
@@ -262,17 +276,17 @@ function Reports() {
 
   return (
     <div className="grid gap-3">
-      {error ? <p className="text-red-700 text-sm">{error}</p> : null}
-      {!items.length ? <p className="text-gray-500">No open reports.</p> : null}
+      {error ? <p className="text-danger text-sm">{error}</p> : null}
+      {!items.length ? <p className="text-muted">No open reports. New reports from every school show up here.</p> : null}
       {items.map((it) => (
-        <div key={`${it.target_type}-${it.target_id}`} className="bg-white border border-gray-200 rounded-xl p-4">
-          <div className="text-xs text-gray-500 mb-1">
+        <div key={`${it.target_type}-${it.target_id}`} className={`${panel} p-4`}>
+          <div className="text-[13px] text-muted mb-1">
             {schools[it.school_id]} · {it.target_type} · {it.report_count} report{it.report_count > 1 ? "s" : ""} ·{" "}
-            <span className={it.reasons.includes("threat") ? "text-red-700 font-semibold" : ""}>{it.reasons.join(", ")}</span>
+            <span className={it.reasons.includes("threat") ? "text-danger font-semibold" : ""}>{it.reasons.join(", ")}</span>
             {it.hidden ? " · hidden" : ""}
           </div>
           <div className="whitespace-pre-wrap">{it.preview || "(no text)"}</div>
-          <div className="text-sm text-gray-500 mt-1">
+          <div className="text-sm text-muted mt-1">
             By {it.anonymous ? (revealed[it.target_id] ?? "anonymous") : it.author_name ?? "unknown"}
             {it.details.length ? ` · "${it.details[0]}"` : ""}
           </div>
@@ -313,16 +327,18 @@ function ImportPages() {
     setResult(error ? error.message : `Added ${data} new page${data === 1 ? "" : "s"}. Pages that already existed were skipped.`);
   }
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-5">
-      <p className="text-sm text-gray-600 mb-3">
+    <div className={`${panel}`}>
+      <p className="text-sm text-muted mb-3">
         Copy lists from the school&apos;s public course catalog, club directory and athletics pages. One page per line: <code>kind, name, code or sport</code>.
         Imported pages get the verified mark. Students can claim leadership of clubs and teams from the page.
       </p>
-      <select className={`${input} mb-3`} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+      <select className={`${input} mb-3`} aria-label="School to import into" value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
         <option value="">Choose a school</option>
         {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select>
       <textarea
+        aria-label="Pages to import, one per line"
+        spellCheck={false}
         className={`${input} w-full h-56 font-mono`}
         placeholder={"class, Introduction to Biology, BIO 101\nclub, Outdoors Club\nteam, Women's Soccer, Soccer"}
         value={text}
@@ -330,7 +346,7 @@ function ImportPages() {
       />
       <div className="flex items-center gap-3 mt-3">
         <button className={primary} disabled={!schoolId || !rows.length} onClick={go}>Import {rows.length} page{rows.length === 1 ? "" : "s"}</button>
-        {result && <span className="text-sm text-gray-700">{result}</span>}
+        {result && <span className="text-sm text-muted">{result}</span>}
       </div>
     </div>
   );
@@ -352,18 +368,18 @@ function Filter() {
     setTerm(""); load();
   }
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-5">
-      <p className="text-sm text-gray-600 mb-4">&quot;Block&quot; stops a post or comment from being published. &quot;Flag&quot; publishes it and marks it for moderators. Matches whole words and phrases, ignoring case.</p>
+    <div className={`${panel}`}>
+      <p className="text-sm text-muted mb-4">&quot;Block&quot; stops a post or comment from being published. &quot;Flag&quot; publishes it and marks it for moderators. Matches whole words and phrases, ignoring case.</p>
       <form onSubmit={add} className="flex gap-2 mb-4">
-        <input className={input} placeholder="Word or phrase" value={term} onChange={(e) => setTerm(e.target.value)} />
-        <select className={input} value={action} onChange={(e) => setAction(e.target.value)}><option value="flag">Flag</option><option value="block">Block</option></select>
+        <input className={input} aria-label="Word or phrase" placeholder="Word or phrase…" value={term} onChange={(e) => setTerm(e.target.value)} />
+        <select className={input} aria-label="What happens on a match" value={action} onChange={(e) => setAction(e.target.value)}><option value="flag">Flag</option><option value="block">Block</option></select>
         <button className={primary} type="submit">Add</button>
       </form>
       <div className="flex flex-wrap gap-2">
         {terms.map((t) => (
-          <span key={t.term} className={`text-sm px-2 py-1 rounded-full border ${t.action === "block" ? "border-red-300 text-red-800" : "border-amber-300 text-amber-800"}`}>
+          <span key={t.term} className={`text-sm px-2 py-1 rounded-full border ${t.action === "block" ? "border-danger/40 text-danger" : "border-warning/40 text-warning"}`}>
             {t.term} · {t.action}{" "}
-            <button className="ml-1 text-gray-500" onClick={async () => { await supabase.from("filter_terms").delete().eq("term", t.term); load(); }} aria-label={`Remove ${t.term}`}>×</button>
+            <button className="ml-1 inline-flex size-6 items-center justify-center rounded-full text-muted hover:bg-evergreen-soft hover:text-ink" onClick={async () => { if (!window.confirm(`Remove "${t.term}" from the filter?`)) return; await supabase.from("filter_terms").delete().eq("term", t.term); load(); }} aria-label={`Remove ${t.term}`}>×</button>
           </span>
         ))}
       </div>
@@ -377,15 +393,15 @@ function Audit() {
     supabase.from("audit_log").select("*").order("created_at", { ascending: false }).limit(200).then(({ data }) => setRows(data ?? []));
   }, []);
   return (
-    <table className="w-full text-sm bg-white rounded-xl border border-gray-200">
-      <thead className="text-left bg-gray-50"><tr><th className="p-3">When</th><th className="p-3">Action</th><th className="p-3">On</th><th className="p-3">Details</th></tr></thead>
+    <table className="w-full text-[15px] bg-white rounded-2xl overflow-hidden border border-line">
+      <thead className="text-left border-b border-line"><tr><th className={th}>When</th><th className={th}>Action</th><th className={th}>On</th><th className={th}>Details</th></tr></thead>
       <tbody>
         {rows.map((r) => (
-          <tr key={r.id} className="border-t border-gray-100">
-            <td className="p-3">{new Date(r.created_at).toLocaleString()}</td>
-            <td className="p-3">{r.action}</td>
-            <td className="p-3">{r.target_type}</td>
-            <td className="p-3 text-gray-500">{JSON.stringify(r.details)}</td>
+          <tr key={r.id} className="border-t border-line">
+            <td className="px-4 py-3">{new Date(r.created_at).toLocaleString()}</td>
+            <td className="px-4 py-3">{r.action}</td>
+            <td className="px-4 py-3">{r.target_type}</td>
+            <td className="px-4 py-3 text-muted">{JSON.stringify(r.details)}</td>
           </tr>
         ))}
       </tbody>

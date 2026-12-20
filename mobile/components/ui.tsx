@@ -1,17 +1,8 @@
 import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type TextInputProps,
-  type ViewStyle,
-} from 'react-native';
-import { colors, radius, space } from '@/constants/theme';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, View, type TextInputProps, type ViewStyle } from 'react-native';
+import { Text, TextInput } from '@/components/Text';
+import { colors, radius, radiusLarge, space, tap, T } from '@/constants/theme';
 
 type IconName = { ios: string; android: string; web: string };
 
@@ -64,16 +55,17 @@ export function Button({
 }: {
   title: string;
   onPress: () => void;
-  kind?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  kind?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'accent';
   loading?: boolean;
   disabled?: boolean;
   style?: ViewStyle;
 }) {
-  const bg = kind === 'primary' ? colors.primary : kind === 'danger' ? colors.danger : kind === 'secondary' ? colors.card : 'transparent';
-  const fg = kind === 'primary' || kind === 'danger' ? colors.primaryText : kind === 'ghost' ? colors.primary : colors.text;
+  const bg = kind === 'primary' ? colors.primary : kind === 'accent' ? colors.accent : kind === 'danger' ? colors.danger : kind === 'secondary' ? colors.card : 'transparent';
+  const fg = kind === 'primary' || kind === 'danger' ? colors.primaryText : kind === 'accent' ? colors.accentText : kind === 'ghost' ? colors.primary : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       onPress={onPress}
       disabled={disabled || loading}
       style={({ pressed }) => [
@@ -91,7 +83,7 @@ export function Field({ label, hint, ...props }: TextInputProps & { label?: stri
   return (
     <View style={{ marginBottom: space(4) }}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <TextInput placeholderTextColor={colors.muted} {...props} style={[styles.input, props.multiline && { minHeight: 96, textAlignVertical: 'top' }, props.style]} />
+      <TextInput placeholderTextColor={colors.muted} accessibilityLabel={props.accessibilityLabel ?? label} accessibilityHint={props.accessibilityHint ?? hint} {...props} style={[styles.input, props.multiline && { minHeight: 96, textAlignVertical: 'top' }, props.style]} />
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );
@@ -99,6 +91,21 @@ export function Field({ label, hint, ...props }: TextInputProps & { label?: stri
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   return <View style={[styles.card, style]}>{children}</View>;
+}
+
+// The "write something" prompt at the top of a feed. Looks like an input so it reads as one.
+export function ComposePrompt({ avatar, text, onPress, label }: { avatar: ReactNode; text: string; onPress: () => void; label: string }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.input, { flexDirection: 'row', alignItems: 'center', gap: space(3), marginHorizontal: space(4), marginVertical: space(3), paddingVertical: space(2), paddingHorizontal: space(3), backgroundColor: pressed ? colors.primarySoft : colors.card }]}>
+      {avatar}
+      <Text style={{ color: colors.muted, fontSize: 16, flex: 1 }} numberOfLines={1}>{text}</Text>
+      <Icon name={icons.edit} size={18} color={colors.primary} />
+    </Pressable>
+  );
 }
 
 export function ErrorText({ children }: { children?: string | null }) {
@@ -109,16 +116,17 @@ export function ErrorText({ children }: { children?: string | null }) {
 export function Empty({ title, body }: { title: string; body?: string }) {
   return (
     <View style={{ padding: space(10), alignItems: 'center' }}>
-      <Text style={{ fontSize: 17, fontWeight: '600', color: colors.text, textAlign: 'center' }}>{title}</Text>
-      {body ? <Text style={{ marginTop: space(2), color: colors.muted, textAlign: 'center' }}>{body}</Text> : null}
+      <Text style={[T.section, { textAlign: 'center' }]}>{title}</Text>
+      {body ? <Text style={[T.small, { marginTop: space(2), textAlign: 'center', maxWidth: 300 }]}>{body}</Text> : null}
     </View>
   );
 }
 
 export function Badge({ text, color = colors.primary }: { text: string; color?: string }) {
   return (
-    <View style={[styles.badge, { borderColor: color }]}>
-      <Text style={{ color, fontSize: 11, fontWeight: '600' }}>{text}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(1.5) }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+      <Text style={{ color, fontSize: 13, fontWeight: '500' }}>{text.charAt(0).toUpperCase() + text.slice(1)}</Text>
     </View>
   );
 }
@@ -129,7 +137,7 @@ export type SheetAction = { label: string; onPress: () => void; destructive?: bo
 export function ActionSheet({ visible, onClose, actions, title }: { visible: boolean; onClose: () => void; actions: SheetAction[]; title?: string }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" accessibilityRole="button">
         <View style={styles.sheet}>
           {title ? <Text style={styles.sheetTitle}>{title}</Text> : null}
           {actions.map((a) => (
@@ -160,8 +168,8 @@ export function Confirm({ visible, title, body, confirmLabel, destructive, onCon
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={[styles.backdrop, { justifyContent: 'center', padding: space(6) }]}>
-        <View style={[styles.card, { padding: space(5) }]}>
-          <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>{title}</Text>
+        <View accessibilityViewIsModal style={[styles.card, { padding: space(6), borderRadius: radiusLarge }]}>
+          <Text accessibilityRole="header" style={T.section}>{title}</Text>
           {body ? <Text style={{ marginTop: space(2), color: colors.muted, lineHeight: 20 }}>{body}</Text> : null}
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space(2), marginTop: space(5) }}>
             <Button title="Cancel" kind="secondary" onPress={onCancel} />
@@ -173,9 +181,10 @@ export function Confirm({ visible, title, body, confirmLabel, destructive, onCon
   );
 }
 
+// Text tabs with an apricot underline on the selected one.
 export function Segmented<T extends string>({ options, value, onChange }: { options: { key: T; label: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: colors.chip, borderRadius: 999, padding: 3, marginHorizontal: space(3), marginBottom: space(3) }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', marginHorizontal: space(4), marginBottom: space(2), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
       {options.map((o) => {
         const on = o.key === value;
         return (
@@ -184,8 +193,9 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             onPress={() => onChange(o.key)}
-            style={{ flex: 1, paddingVertical: space(2), borderRadius: 999, alignItems: 'center', backgroundColor: on ? colors.primary : 'transparent' }}>
-            <Text style={{ color: on ? colors.primaryText : colors.primary, fontWeight: '600', fontSize: 14 }}>{o.label}</Text>
+            style={{ flex: 1, minHeight: tap, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: on ? colors.text : colors.muted, fontWeight: on ? '600' : '500', fontSize: 15 }}>{o.label}</Text>
+            <View style={{ position: 'absolute', bottom: -1, left: space(3), right: space(3), height: 3, borderRadius: 2, backgroundColor: on ? colors.accent : 'transparent' }} />
           </Pressable>
         );
       })}
@@ -195,11 +205,11 @@ export function Segmented<T extends string>({ options, value, onChange }: { opti
 
 export function SectionTitle({ children, action }: { children: string; action?: { label: string; onPress: () => void } }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space(4), marginTop: space(2), marginBottom: space(2) }}>
-      <Text style={{ fontSize: 13, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: colors.muted }}>{children}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space(4), marginTop: space(4), marginBottom: space(2), minHeight: tap }}>
+      <Text accessibilityRole="header" style={T.section}>{children}</Text>
       {action ? (
-        <Pressable onPress={action.onPress} hitSlop={8} accessibilityRole="button">
-          <Text style={{ color: colors.primary, fontWeight: '600' }}>{action.label}</Text>
+        <Pressable onPress={action.onPress} hitSlop={10} accessibilityRole="button">
+          <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 15 }}>{action.label}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -213,28 +223,29 @@ export function Chip({ label, onPress, selected, icon }: { label: string; onPres
       onPress={onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityState={onPress ? { selected } : undefined}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: space(1.5), paddingHorizontal: space(3), paddingVertical: space(1.5), borderRadius: 999, backgroundColor: selected ? colors.primary : colors.chip }}>
+      hitSlop={onPress ? 4 : undefined}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: space(1.5), paddingHorizontal: space(3), minHeight: onPress ? 36 : 30, borderRadius: 999, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primary : colors.card }}>
       {icon ? <Icon name={icon} size={14} color={selected ? colors.primaryText : colors.primary} /> : null}
-      <Text style={{ color: selected ? colors.primaryText : colors.primary, fontWeight: '600', fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: selected ? colors.primaryText : colors.text, fontWeight: '500', fontSize: 14 }}>{label}</Text>
     </Pressable>
   );
 }
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  button: { minHeight: 46, paddingHorizontal: space(5), borderRadius: radius, alignItems: 'center', justifyContent: 'center' },
+  button: { minHeight: 48, paddingHorizontal: space(5), borderRadius: radius, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 16, fontWeight: '600' },
-  label: { fontSize: 14, fontWeight: '600', color: colors.text, marginBottom: space(1.5) },
-  hint: { fontSize: 12, color: colors.muted, marginTop: space(1) },
-  input: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius, paddingHorizontal: space(3.5), paddingVertical: space(3), fontSize: 16, color: colors.text },
+  label: { fontSize: 14, fontWeight: '500', color: colors.text, marginBottom: space(2) },
+  hint: { fontSize: 13, color: colors.muted, marginTop: space(1.5), lineHeight: 18 },
+  input: { minHeight: 48, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: radius, paddingHorizontal: space(4), paddingVertical: space(3), fontSize: 16, color: colors.text },
   card: { backgroundColor: colors.card, borderRadius: radius, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  row: { paddingHorizontal: space(4), paddingVertical: space(4), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   error: { color: colors.danger, marginBottom: space(3), fontSize: 14 },
-  badge: { borderWidth: 1, borderRadius: 999, paddingHorizontal: space(2), paddingVertical: 1, alignSelf: 'flex-start' },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)', justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, paddingBottom: space(8), paddingTop: space(2) },
+  sheet: { backgroundColor: colors.card, borderTopLeftRadius: radiusLarge, borderTopRightRadius: radiusLarge, paddingBottom: space(8), paddingTop: space(2) },
   sheetTitle: { textAlign: 'center', color: colors.muted, paddingVertical: space(3), fontSize: 13 },
-  sheetRow: { paddingVertical: space(4), paddingHorizontal: space(6) },
-  h1: { fontSize: 26, fontWeight: '700', color: colors.text },
-  body: { fontSize: 16, color: colors.text, lineHeight: 22 },
-  muted: { fontSize: 13, color: colors.muted },
+  sheetRow: { minHeight: 52, justifyContent: 'center', paddingHorizontal: space(6) },
+  h1: T.title,
+  body: T.body,
+  muted: { fontSize: 14, lineHeight: 20, color: colors.muted },
 });

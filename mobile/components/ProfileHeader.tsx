@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
+import { Text } from '@/components/Text';
 import { accents, colors, space, type AccentName } from '@/constants/theme';
 import { myMemberships } from '@/lib/groups';
 import { supabase } from '@/lib/supabase';
@@ -49,7 +50,7 @@ export function ProfileHeader({ p, schoolName, children, refreshKey }: { p: Prof
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: space(2), marginTop: space(2) }}>
-          <Text style={{ fontSize: 24, fontWeight: '800', color: colors.text }}>{p.display_name}</Text>
+          <Text style={{ fontSize: 28, lineHeight: 34, fontWeight: '700', color: colors.text }}>{p.display_name}</Text>
           {p.pronouns ? <Text style={{ color: colors.muted, fontSize: 15 }}>{p.pronouns}</Text> : null}
         </View>
         {p.role === 'ambassador' ? <View style={{ marginTop: space(1.5) }}><Badge text="Student ambassador" color={accent} /></View> : null}

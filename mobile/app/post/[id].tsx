@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { Text, TextInput } from '@/components/Text';
 import { Avatar } from '@/components/Avatar';
 import { POST_SELECT, PostCard } from '@/components/PostCard';
 import { ActionSheet, Button, Empty, ErrorText, Icon, icons, styles, type SheetAction } from '@/components/ui';
@@ -92,7 +93,7 @@ export default function PostDetail() {
         ListEmptyComponent={post ? <Text style={[styles.muted, { textAlign: 'center', marginTop: space(4) }]}>No comments yet.</Text> : undefined}
         renderItem={({ item }) => (
           <View style={{ flexDirection: 'row', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3) }}>
-            <Pressable onPress={() => router.push(`/user/${item.author_id}`)}>
+            <Pressable accessibilityRole="link" onPress={() => router.push(`/user/${item.author_id}`)}>
               <Avatar path={item.author?.avatar_path} name={item.author?.display_name} size={32} />
             </Pressable>
             <View style={{ flex: 1, backgroundColor: colors.card, borderRadius: 12, padding: space(3) }}>
@@ -100,11 +101,11 @@ export default function PostDetail() {
                 <Text style={{ fontWeight: '600', color: colors.text }}>
                   {item.author?.display_name || 'Student'} <Text style={styles.muted}>· {timeAgo(item.created_at)}</Text>
                 </Text>
-                <Pressable hitSlop={10} accessibilityLabel="Comment options" onPress={() => setMenuFor(item)}>
+                <Pressable accessibilityRole="button" hitSlop={10} accessibilityLabel="Comment options" onPress={() => setMenuFor(item)}>
                   <Icon name={icons.more} size={18} color={colors.muted} />
                 </Pressable>
               </View>
-              {item.hidden ? <Text style={{ color: colors.warning, fontSize: 12 }}>Hidden from students</Text> : null}
+              {item.hidden ? <Text style={{ color: colors.warning, fontSize: 13 }}>Hidden from students</Text> : null}
               <Text style={{ color: colors.text, marginTop: space(1), lineHeight: 20 }}>{item.body}</Text>
             </View>
           </View>
@@ -117,7 +118,7 @@ export default function PostDetail() {
           <TextInput
             value={text}
             onChangeText={setText}
-            placeholder="Write a comment"
+            placeholder="Write a comment…"
             placeholderTextColor={colors.muted}
             style={[styles.input, { flex: 1 }]}
             maxLength={2000}

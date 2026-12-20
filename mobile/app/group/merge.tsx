@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { FlatList, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Divider, GroupRow } from '@/components/Pages';
 import { Confirm, ErrorText, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, Switch, Text, View } from 'react-native';
+import { ScrollView, Switch, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Button, ErrorText, Field, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
@@ -28,7 +29,7 @@ export default function NewSuggestion() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ padding: space(5) }} keyboardShouldPersistTaps="handled">
-      <Field label="Suggestion" value={title} onChangeText={setTitle} placeholder="e.g. Keep the library open 24/7 during finals" maxLength={140} />
+      <Field label="Suggestion" value={title} onChangeText={setTitle} placeholder="e.g. Keep the library open 24/7 during finals…" maxLength={140} />
       <Field label="Details (optional)" value={body} onChangeText={setBody} placeholder="Why does it matter? What would fix it?" multiline maxLength={3000} />
       {anonAllowed ? (
         <View style={{ backgroundColor: colors.card, borderRadius: 12, padding: space(4), marginBottom: space(5), borderWidth: 1, borderColor: colors.border }}>

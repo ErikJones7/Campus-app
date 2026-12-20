@@ -1,7 +1,8 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
-import { colors, space } from '@/constants/theme';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/Text';
+import { colors, space, T } from '@/constants/theme';
 import { formatGameTime, gameResult } from '@/lib/groups';
 import { useSignedUrls } from '@/lib/images';
 import type { Game, Group, GroupKind } from '@/lib/types';
@@ -33,7 +34,7 @@ export function Banner({ path, height = 140, color = colors.primary }: { path?: 
 
 export function VerifiedMark({ size = 16 }: { size?: number }) {
   return (
-    <View accessible accessibilityLabel="Verified">
+    <View accessible accessibilityRole="image" accessibilityLabel="Verified">
       <Icon name={icons.verified} size={size} color={colors.success} />
     </View>
   );
@@ -45,7 +46,8 @@ export function GroupRow({ group, subtitle, right }: { group: Group; subtitle?: 
     <Pressable
       onPress={() => router.push(`/group/${group.id}`)}
       accessibilityRole="button"
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3), backgroundColor: pressed ? colors.chip : 'transparent' })}>
+      accessibilityLabel={`${group.name}${group.verified ? ', verified' : ''}, ${sub}`}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3), minHeight: 64, backgroundColor: pressed ? colors.primarySoft : 'transparent' })}>
       <GroupAvatar group={group} />
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(1.5) }}>
@@ -63,16 +65,16 @@ export function GameRow({ game, showTeam = true, onPress }: { game: Game; showTe
   const result = gameResult(game);
   const vs = game.home_away === 'away' ? '@' : 'vs';
   const statusText =
-    game.status === 'live' ? 'LIVE' : game.status === 'postponed' ? 'Postponed' : game.status === 'canceled' ? 'Canceled' : null;
+    game.status === 'live' ? 'Live' : game.status === 'postponed' ? 'Postponed' : game.status === 'canceled' ? 'Canceled' : null;
   return (
     <Pressable
       disabled={!onPress && !showTeam}
       onPress={onPress ?? (() => router.push(`/group/${game.team_id}`))}
       accessibilityRole="button"
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), gap: space(3), backgroundColor: pressed ? colors.chip : 'transparent' })}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), minHeight: 64, gap: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: pressed ? colors.primarySoft : 'transparent' })}>
       <View style={{ flex: 1 }}>
-        {showTeam && game.team ? <Text style={{ fontSize: 12, fontWeight: '700', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5 }}>{game.team.name}</Text> : null}
-        <Text style={{ fontSize: 16, fontWeight: '600', color: colors.text, marginTop: 1 }}>{vs} {game.opponent}</Text>
+        {showTeam && game.team ? <Text style={{ fontSize: 13, fontWeight: '500', color: colors.primary }}>{game.team.name}</Text> : null}
+        <Text style={{ fontSize: 16, fontWeight: '600', color: colors.text, marginTop: 2 }}>{vs} {game.opponent}</Text>
         <Text style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>
           {formatGameTime(game.starts_at)}
           {game.location ? ` · ${game.location}` : ''}
@@ -80,23 +82,23 @@ export function GameRow({ game, showTeam = true, onPress }: { game: Game; showTe
       </View>
       {game.our_score != null && game.their_score != null && (game.status === 'final' || game.status === 'live') ? (
         <View style={{ alignItems: 'flex-end' }}>
-          <Text style={{ fontSize: 20, fontWeight: '800', color: colors.text, fontVariant: ['tabular-nums'] }}>
+          <Text style={[T.score, { color: colors.text }]}>
             {game.our_score}–{game.their_score}
           </Text>
           {result ? (
-            <Text style={{ fontSize: 12, fontWeight: '800', color: result === 'W' ? colors.win : result === 'L' ? colors.loss : colors.muted }}>
-              {result === 'W' ? 'WIN' : result === 'L' ? 'LOSS' : 'TIE'}
+            <Text style={{ fontSize: 13, fontWeight: '600', color: result === 'W' ? colors.win : result === 'L' ? colors.loss : colors.muted }}>
+              {result === 'W' ? 'Win' : result === 'L' ? 'Loss' : 'Tie'}
             </Text>
           ) : null}
-          {statusText ? <Text style={{ fontSize: 12, fontWeight: '800', color: colors.danger }}>{statusText}</Text> : null}
+          {statusText ? <Text style={{ fontSize: 13, fontWeight: '600', color: colors.danger }}>{statusText}</Text> : null}
         </View>
       ) : statusText ? (
-        <Text style={{ fontSize: 12, fontWeight: '800', color: game.status === 'live' ? colors.danger : colors.warning }}>{statusText}</Text>
+        <Text style={{ fontSize: 13, fontWeight: '600', color: game.status === 'live' ? colors.danger : colors.warning }}>{statusText}</Text>
       ) : null}
     </Pressable>
   );
 }
 
 export function Divider() {
-  return <View style={{ height: 1, backgroundColor: colors.border, marginLeft: space(4) }} />;
+  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: space(4) }} />;
 }

@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, RefreshControl, Text, View } from 'react-native';
+import { FlatList, RefreshControl, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { GroupRow } from '@/components/Pages';
 import { Badge, Button, Card, Empty, ErrorText, Segmented, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
@@ -62,7 +63,7 @@ function PendingPages() {
     <FlatList
       data={groups}
       keyExtractor={(g) => g.id}
-      ListHeaderComponent={<View style={{ paddingHorizontal: space(4), paddingBottom: space(2) }}><Text style={styles.muted}>Check each page is real and not a duplicate. Open a duplicate and use "Merge into another page".</Text><ErrorText>{error}</ErrorText></View>}
+      ListHeaderComponent={<View style={{ paddingHorizontal: space(4), paddingBottom: space(2) }}><Text style={styles.muted}>Check each page is real and not a duplicate. Open a duplicate and use “Merge into another page”.</Text><ErrorText>{error}</ErrorText></View>}
       renderItem={({ item }) => (
         <View style={{ backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border }}>
           <GroupRow group={item} subtitle={`${item.kind} · added ${timeAgo(item.created_at)}`} right={<Button title="Verify" kind="secondary" onPress={() => verify(item.id)} />} />
@@ -100,7 +101,7 @@ function LeaderRequests() {
         </View>
       }
       renderItem={({ item }) => (
-        <Card style={{ marginHorizontal: space(3), marginBottom: space(3), padding: space(4) }}>
+        <Card style={{ marginHorizontal: space(4), marginBottom: space(3), padding: space(4) }}>
           <Text style={{ fontWeight: '700', color: colors.text }}>{item.display_name} wants to be {item.title || 'a leader'}</Text>
           <Text style={{ color: colors.primary, marginTop: 2 }} onPress={() => router.push(`/group/${item.group_id}`)}>{item.group_name}</Text>
           {item.note ? <Text style={[styles.muted, { marginTop: space(1), fontStyle: 'italic' }]}>"{item.note}"</Text> : null}
@@ -170,7 +171,7 @@ function Reports() {
         }
         ListEmptyComponent={loaded ? <Empty title="No open reports" body="Nice. Check back later." /> : undefined}
         renderItem={({ item }) => (
-          <Card style={{ marginHorizontal: space(3), marginBottom: space(3), padding: space(4) }}>
+          <Card style={{ marginHorizontal: space(4), marginBottom: space(3), padding: space(4) }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginBottom: space(2) }}>
               <Badge text={item.target_type} color={colors.muted} />
               {item.reasons.map((r) => (

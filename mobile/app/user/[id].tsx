@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Feed } from '@/components/Feed';
 import { ProfileHeader } from '@/components/ProfileHeader';
 import { ActionSheet, Confirm, Empty, Icon, icons, styles, type SheetAction } from '@/components/ui';
@@ -64,7 +65,7 @@ export default function UserProfile() {
         options={{
           title: p.display_name,
           headerRight: () => (
-            <Pressable accessibilityLabel="Profile options" hitSlop={12} onPress={() => setMenu(true)}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Profile options" hitSlop={12} onPress={() => setMenu(true)}>
               <Icon name={icons.more} color={colors.primary} />
             </Pressable>
           ),

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { APP_NAME } from "@/lib/config";
 import "./globals.css";
@@ -8,20 +8,23 @@ export const metadata: Metadata = {
   description: `${APP_NAME}: your school's own student-run social network.`,
 };
 
+export const viewport: Viewport = { themeColor: "#FBF7F0" };
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
       <body className="antialiased min-h-screen flex flex-col">
-        <header className="border-b border-gray-200 bg-white">
-          <nav className="mx-auto max-w-5xl px-5 py-4 flex items-center gap-6 text-sm">
-            <Link href="/" className="text-lg font-extrabold text-[#1F4D3A]">{APP_NAME}</Link>
-            <Link href="/terms/" className="text-gray-600 hover:text-gray-900">Terms</Link>
-            <Link href="/privacy/" className="text-gray-600 hover:text-gray-900">Privacy</Link>
-            <Link href="/contact/" className="text-gray-600 hover:text-gray-900">Contact</Link>
+        <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-10 focus:bg-white focus:px-3 focus:py-2 focus:rounded-lg">Skip to content</a>
+        <header className="border-b border-line bg-cream">
+          <nav aria-label="Main" className="mx-auto max-w-6xl px-5 min-h-16 py-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-[15px]">
+            <Link href="/" className="font-display text-xl font-bold text-evergreen mr-auto">{APP_NAME}</Link>
+            <Link href="/terms/" className="text-muted hover:text-ink">Terms</Link>
+            <Link href="/privacy/" className="text-muted hover:text-ink">Privacy</Link>
+            <Link href="/contact/" className="text-muted hover:text-ink">Contact</Link>
           </nav>
         </header>
-        <main className="flex-1">{children}</main>
-        <footer className="text-center text-xs text-gray-500 py-8">
+        <main id="main" className="flex-1">{children}</main>
+        <footer className="text-center text-[13px] text-muted py-10 px-5">
           {APP_NAME} is run by students and is not affiliated with any school.
         </footer>
       </body>

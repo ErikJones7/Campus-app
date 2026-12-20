@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, Text, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Button, Empty, ErrorText, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
@@ -34,7 +35,7 @@ export default function VerifyHonors() {
         ListHeaderComponent={<View style={{ padding: space(4) }}><Text style={styles.muted}>Only confirm awards you know are real. Each confirmation is logged with your name.</Text><ErrorText>{error}</ErrorText></View>}
         renderItem={({ item }) => (
           <View style={{ backgroundColor: colors.card, padding: space(4), borderBottomWidth: 1, borderColor: colors.border }}>
-            <Pressable onPress={() => router.push(`/user/${item.user_id}`)}>
+            <Pressable accessibilityRole="link" onPress={() => router.push(`/user/${item.user_id}`)}>
               <Text style={{ fontWeight: '700', color: colors.text }}>{item.display_name}</Text>
             </Pressable>
             <Text style={{ color: colors.text, marginTop: 2 }}>{item.title}</Text>

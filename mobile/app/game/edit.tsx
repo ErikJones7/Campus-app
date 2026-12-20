@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Button, Chip, Confirm, ErrorText, Field, styles } from '@/components/ui';
 import { space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';

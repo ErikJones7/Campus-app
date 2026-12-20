@@ -29,7 +29,7 @@ export default function Me() {
         options={{
           title: 'Profile',
           headerRight: () => (
-            <Pressable accessibilityLabel="Settings" hitSlop={12} onPress={() => router.push('/settings')}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Settings" style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }} onPress={() => router.push('/settings')}>
               <Icon name={icons.gear} color={colors.primary} />
             </Pressable>
           ),

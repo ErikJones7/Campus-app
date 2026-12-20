@@ -51,12 +51,7 @@ function GameList({ mode }: { mode: 'scores' | 'schedule' }) {
     <FlatList
       data={games}
       keyExtractor={(g) => g.id}
-      renderItem={({ item, index }) => (
-        <View style={{ backgroundColor: colors.card }}>
-          <GameRow game={item} />
-          {index < games.length - 1 ? <Divider /> : null}
-        </View>
-      )}
+      renderItem={({ item }) => <GameRow game={item} />}
       ListHeaderComponent={<ErrorText>{error}</ErrorText>}
       ListEmptyComponent={
         loading ? (

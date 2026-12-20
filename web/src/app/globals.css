@@ -1,7 +1,37 @@
 @import "tailwindcss";
 
-:root { --background: #f6f7f9; --foreground: #14171f; }
-body { background: var(--background); color: var(--foreground); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-.prose-page h2 { font-size: 1.25rem; font-weight: 700; margin-top: 2rem; margin-bottom: .5rem; }
-.prose-page p, .prose-page li { line-height: 1.65; margin-bottom: .75rem; color: #2b303b; }
+/* Fonts ship with the site (SIL Open Font License, see public/fonts/*/OFL.txt). */
+@font-face { font-family: "Figtree"; font-weight: 300 900; font-style: normal; font-display: swap; src: url("/fonts/figtree/latin.woff2") format("woff2"); }
+@font-face { font-family: "Familjen Grotesk"; font-weight: 400 700; font-style: normal; font-display: swap; src: url("/fonts/familjen-grotesk/latin.woff2") format("woff2"); }
+
+/* Evergreen and Apricot, same values as the app (mobile/constants/theme.ts). */
+@theme {
+  --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Familjen Grotesk", "Figtree", ui-sans-serif, system-ui, sans-serif;
+  --color-cream: #FBF7F0;
+  --color-ink: #1B2A23;      /* 14.0:1 on cream */
+  --color-muted: #5E6B63;    /* 5.2:1 on cream */
+  --color-line: #E8E1D4;
+  --color-evergreen: #1F4D3A;
+  --color-evergreen-dark: #163A2B;
+  --color-evergreen-soft: #E6EFE9;
+  --color-apricot: #F2994A;
+  --color-apricot-ink: #9A4A0C; /* 5.6:1 on cream */
+  --color-danger: #B3261E;
+  --color-warning: #9A5B00;
+}
+
+:root { color-scheme: light; }
+html { -webkit-text-size-adjust: 100%; }
+body { background: var(--color-cream); color: var(--color-ink); font-family: var(--font-sans); font-size: 16px; line-height: 1.55; }
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; letter-spacing: -0.01em; }
+button, a, input, select, textarea, label { touch-action: manipulation; }
+:focus-visible { outline: 2px solid var(--color-evergreen); outline-offset: 2px; border-radius: 6px; }
+.tabular { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+.prose-page { max-width: 68ch; }
+.prose-page h2 { font-size: 1.25rem; font-weight: 600; margin-top: 2.25rem; margin-bottom: .5rem; }
+.prose-page p, .prose-page li { line-height: 1.65; margin-bottom: .75rem; color: var(--color-ink); }
 .prose-page ul { list-style: disc; padding-left: 1.5rem; }
+@media (min-width: 640px) { .prose-page h2 { font-size: 1.375rem; } }

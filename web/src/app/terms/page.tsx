@@ -6,8 +6,7 @@ export const metadata = { title: `Terms and Community Guidelines · ${APP_NAME}`
 export default function Terms() {
   return (
     <div className="mx-auto max-w-3xl px-5 py-14 prose-page">
-      <h1 className="text-3xl font-bold">Terms of Use and Community Guidelines</h1>
-      <p className="text-sm text-gray-500">Last updated {LAST_UPDATED}. Draft pending legal review.</p>
+      <h1 className="text-[28px] leading-tight sm:text-3xl font-bold">Terms of Use and Community Guidelines</h1>
 
       <h2>Who can use {APP_NAME}</h2>
       <p>
@@ -54,7 +53,8 @@ export default function Terms() {
       <p>The service is provided as is. Content is posted by students, not by {APP_NAME}, and we don&apos;t guarantee it is accurate.</p>
 
       <h2>Contact</h2>
-      <p>Questions: <a className="text-[#1F4D3A] underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+      <p>Questions: <a className="text-evergreen underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+      <p className="mt-12 pt-6 border-t border-line text-sm text-muted">Last updated {LAST_UPDATED}. Draft pending legal review.</p>
     </div>
   );
 }

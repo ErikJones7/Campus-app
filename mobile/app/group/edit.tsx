@@ -1,7 +1,8 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Banner, GroupAvatar } from '@/components/Pages';
 import { Button, Chip, ErrorText, Field, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
@@ -69,12 +70,12 @@ export default function EditGroup() {
   return (
     <ScrollView style={styles.screen} keyboardShouldPersistTaps="handled">
       <Stack.Screen options={{ title: 'Edit page' }} />
-      <Pressable onPress={() => pick('banner')} accessibilityLabel="Change banner">
+      <Pressable accessibilityRole="button" onPress={() => pick('banner')} accessibilityLabel="Change banner">
         <Banner path={banner} height={120} />
         <Text style={{ position: 'absolute', right: space(3), bottom: space(2), color: '#fff', fontWeight: '700', backgroundColor: 'rgba(0,0,0,0.45)', paddingHorizontal: space(2), paddingVertical: 2, borderRadius: 6 }}>Change banner</Text>
       </Pressable>
       <View style={{ padding: space(5) }}>
-        <Pressable onPress={() => pick('avatar')} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), marginBottom: space(5) }} accessibilityLabel="Change page photo">
+        <Pressable accessibilityRole="button" onPress={() => pick('avatar')} style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), marginBottom: space(5) }} accessibilityLabel="Change page photo">
           <GroupAvatar group={{ ...g, avatar_path: avatar }} size={64} />
           <Text style={{ color: colors.primary, fontWeight: '600' }}>Change page photo</Text>
         </Pressable>

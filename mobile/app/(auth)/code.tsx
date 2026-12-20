@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text } from 'react-native';
+import { Pressable, ScrollView } from 'react-native';
+import { Text } from '@/components/Text';
 import { Button, ErrorText, Field, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
@@ -83,7 +84,7 @@ export default function CodeScreen() {
           style={{ marginTop: space(3) }}
         />
       ) : null}
-      <Pressable onPress={() => { setError(null); setUsePassword(!usePassword); }} style={{ marginTop: space(8) }}>
+      <Pressable accessibilityRole="button" onPress={() => { setError(null); setUsePassword(!usePassword); }} style={{ marginTop: space(8), minHeight: 44, justifyContent: 'center' }}>
         <Text style={[styles.muted, { textAlign: 'center' }]}>
           {usePassword ? 'Use an email code instead' : 'Have a test account? Use a password instead'}
         </Text>

@@ -1,6 +1,7 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { VerifiedMark } from '@/components/Pages';
 import { Button, Card, Chip, Confirm, ErrorText, Field, SectionTitle, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
@@ -72,7 +73,7 @@ export default function Honors() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ paddingVertical: space(4) }} keyboardShouldPersistTaps="handled">
-      <Card style={{ marginHorizontal: space(3), padding: space(4) }}>
+      <Card style={{ marginHorizontal: space(4), padding: space(4) }}>
         <Text style={[styles.label, { fontSize: 16 }]}>Add an award</Text>
         <View style={{ flexDirection: 'row', gap: space(2), marginBottom: space(3) }}>
           {KINDS.map((k) => (
@@ -114,7 +115,7 @@ export default function Honors() {
             </View>
             <Text style={styles.muted}>{[h.year, h.group?.name, h.verified_at ? 'Verified' : 'Waiting for verification'].filter(Boolean).join(' · ')}</Text>
           </View>
-          <Pressable onPress={() => setDel(h)} hitSlop={8} accessibilityRole="button">
+          <Pressable onPress={() => setDel(h)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`Remove ${h.title}`}>
             <Text style={{ color: colors.danger, fontWeight: '600' }}>Remove</Text>
           </Pressable>
         </View>

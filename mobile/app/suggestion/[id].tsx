@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { SuggestionCard } from '@/components/SuggestionCard';
 import { Button, Card, Confirm, Empty, ErrorText, Field, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
@@ -79,7 +80,7 @@ export default function SuggestionDetail() {
         {mine ? <Button title="Delete my suggestion" kind="secondary" onPress={() => setConfirmDelete(true)} /> : null}
       </View>
       {mod ? (
-        <Card style={{ margin: space(3), marginTop: space(6), padding: space(4) }}>
+        <Card style={{ margin: space(4), marginTop: space(6), padding: space(4) }}>
           <Text style={{ fontWeight: '700', fontSize: 16, color: colors.text, marginBottom: space(1) }}>Ambassador tools</Text>
           <Text style={[styles.muted, { marginBottom: space(4) }]}>Track this suggestion as you take it to the administration. Students see the status and response.</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginBottom: space(4) }}>

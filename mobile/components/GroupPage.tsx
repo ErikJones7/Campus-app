@@ -1,7 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
-import { colors, space } from '@/constants/theme';
+import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
+import { Text } from '@/components/Text';
+import { colors, space, T } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { KIND_LABEL, loadGames, loadGroup, loadMembers } from '@/lib/groups';
 import { isModerator, useSession } from '@/lib/session';
@@ -10,7 +11,7 @@ import type { Game, Group, Membership } from '@/lib/types';
 import { Avatar } from './Avatar';
 import { Feed } from './Feed';
 import { Banner, Divider, GameRow, GroupAvatar, VerifiedMark } from './Pages';
-import { ActionSheet, Button, Card, Confirm, Empty, ErrorText, Icon, icons, Segmented, type SheetAction } from './ui';
+import { ActionSheet, Button, ComposePrompt, Confirm, Empty, ErrorText, Icon, icons, Segmented, type SheetAction } from './ui';
 
 type Seg = 'posts' | 'members' | 'games';
 
@@ -116,19 +117,19 @@ export function GroupPage({ groupId }: { groupId: string }) {
           <View style={{ borderWidth: 3, borderColor: colors.bg, borderRadius: 20 }}>
             <GroupAvatar group={group} size={68} />
           </View>
-          <Pressable accessibilityLabel="Page options" onPress={() => setMenu(true)} hitSlop={10} style={{ padding: space(2) }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Page options" onPress={() => setMenu(true)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -space(2) }}>
             <Icon name={icons.more} color={colors.primary} />
           </Pressable>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), marginTop: space(2) }}>
-          <Text style={{ fontSize: 24, fontWeight: '800', color: colors.text, flexShrink: 1 }}>{group.name}</Text>
+          <Text accessibilityRole="header" style={[T.title, { flexShrink: 1 }]}>{group.name}</Text>
           {group.verified && !isYear ? <VerifiedMark size={20} /> : null}
         </View>
-        <Text style={{ color: colors.muted, marginTop: 2 }}>{subtitle}</Text>
+        <Text style={[T.small, { marginTop: space(1) }]}>{subtitle}</Text>
         {group.hidden ? <Text style={{ color: colors.warning, marginTop: space(1) }}>Hidden from students</Text> : null}
         {!group.verified && !isYear ? <Text style={{ color: colors.muted, fontSize: 13, marginTop: space(1) }}>Added by a student · waiting for an ambassador to verify</Text> : null}
         {isYear ? <Text style={{ color: colors.muted, fontSize: 13, marginTop: space(1) }}>Only the Class of {group.class_year} can see this page.</Text> : null}
-        {group.description ? <Text style={{ color: colors.text, marginTop: space(3), lineHeight: 21 }}>{group.description}</Text> : null}
+        {group.description ? <Text style={[T.body, { marginTop: space(3) }]}>{group.description}</Text> : null}
         {leaders.length ? (
           <Text style={{ color: colors.muted, marginTop: space(2), fontSize: 13 }}>
             Run by {leaders.map((l) => `${l.profile?.display_name}${l.title ? ` (${l.title})` : ''}`).join(', ')}
@@ -151,26 +152,21 @@ export function GroupPage({ groupId }: { groupId: string }) {
       <View style={{ height: space(4) }} />
       <Segmented<Seg> options={segs} value={seg} onChange={setSeg} />
       {seg === 'posts' && canPost ? (
-        <Pressable
+        <ComposePrompt
           onPress={() => router.push({ pathname: '/compose', params: { groupId: group.id, groupName: group.name, groupKind: group.kind, leader: leader ? '1' : '' } })}
-          accessibilityRole="button"
-          accessibilityLabel="Write a post on this page">
-          <Card style={{ marginHorizontal: space(3), marginBottom: space(3), padding: space(3), flexDirection: 'row', alignItems: 'center', gap: space(3) }}>
-            <Avatar path={profile.avatar_path} name={profile.display_name} size={36} />
-            <Text style={{ color: colors.muted, fontSize: 16 }}>
-              {group.kind === 'class' ? 'Ask a question or share notes' : leader ? 'Post an update or announcement' : `Post to ${group.name}`}
-            </Text>
-          </Card>
-        </Pressable>
+          label="Write a post on this page"
+          avatar={<Avatar path={profile.avatar_path} name={profile.display_name} size={32} />}
+          text={group.kind === 'class' ? 'Ask a question or share notes' : leader ? 'Post an update or announcement' : `Post to ${group.name}`}
+        />
       ) : null}
       {seg === 'posts' && !canPost && !isYear ? (
-        <Text style={{ color: colors.muted, textAlign: 'center', marginBottom: space(3), paddingHorizontal: space(6) }}>
+        <Text style={[T.small, { paddingHorizontal: space(4), paddingVertical: space(3) }]}>
           {group.posting === 'leaders' ? `Only ${group.kind === 'team' ? 'captains' : 'leaders'} post here. Everyone can comment.` : `Join to post here.`}
         </Text>
       ) : null}
       {seg === 'games' && canManage ? (
-        <View style={{ paddingHorizontal: space(3), marginBottom: space(3) }}>
-          <Button title="Add a game" onPress={() => router.push({ pathname: '/game/edit', params: { team: group.id } })} />
+ <View style={{ paddingHorizontal: space(4), marginVertical: space(3) }}>
+          <Button title="Add a game" kind="accent" onPress={() => router.push({ pathname: '/game/edit', params: { team: group.id } })} />
         </View>
       ) : null}
     </View>
@@ -208,11 +204,8 @@ export function GroupPage({ groupId }: { groupId: string }) {
           data={games}
           keyExtractor={(g) => g.id}
           ListHeaderComponent={header}
-          renderItem={({ item, index }) => (
-            <View style={{ backgroundColor: colors.card }}>
-              <GameRow game={item} showTeam={false} onPress={canManage ? () => router.push({ pathname: '/game/edit', params: { team: group.id, id: item.id } }) : undefined} />
-              {index < games.length - 1 ? <Divider /> : null}
-            </View>
+          renderItem={({ item }) => (
+            <GameRow game={item} showTeam={false} onPress={canManage ? () => router.push({ pathname: '/game/edit', params: { team: group.id, id: item.id } }) : undefined} />
           )}
           ListEmptyComponent={<Empty title="No games yet" body={canManage ? 'Add your schedule so the school can follow along.' : 'The captains haven\'t posted a schedule yet.'} />}
           contentContainerStyle={{ paddingBottom: space(24) }}
@@ -232,14 +225,16 @@ export function GroupPage({ groupId }: { groupId: string }) {
         keyExtractor={(p) => p.key}
         ListHeaderComponent={header}
         renderItem={({ item, index }) => (
-          <View style={{ backgroundColor: colors.card }}>
+          <View>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={item.sub ? `${item.name}, ${item.sub}` : item.name}
               onPress={() => (item.m ? setMemberMenu(item.m) : router.push(`/user/${item.id}`))}
-              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3), backgroundColor: pressed ? colors.chip : 'transparent' })}>
+              style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3), minHeight: 60, backgroundColor: pressed ? colors.primarySoft : 'transparent' })}>
               <Avatar path={item.avatar} name={item.name} size={40} />
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 16, fontWeight: '600', color: colors.text }}>{item.name}</Text>
-                {item.sub ? <Text style={{ color: colors.accentText, fontSize: 13, fontWeight: '600' }}>{item.sub}</Text> : null}
+                {item.sub ? <Text style={{ color: colors.accentInk, fontSize: 13, fontWeight: '500' }}>{item.sub}</Text> : null}
               </View>
               <Icon name={icons.chevron} size={14} color={colors.muted} />
             </Pressable>

@@ -1,6 +1,7 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState, type ReactElement } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
+import { Text, TextInput } from '@/components/Text';
 import { colors, radius, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { KIND_LABEL, listGroups, myMemberships } from '@/lib/groups';
@@ -64,7 +65,7 @@ export function GroupDirectory({ kind, header }: { kind: Exclude<GroupKind, 'yea
         item.type === 'title' ? (
           <SectionTitle>{item.text}</SectionTitle>
         ) : (
-          <View style={{ backgroundColor: colors.card }}>
+          <View>
             <GroupRow
               group={item.group}
               subtitle={
@@ -80,7 +81,7 @@ export function GroupDirectory({ kind, header }: { kind: Exclude<GroupKind, 'yea
       ListHeaderComponent={
         <View>
           {header}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), backgroundColor: colors.card, borderRadius: radius, borderWidth: 1, borderColor: colors.border, marginHorizontal: space(3), marginTop: space(3), marginBottom: space(2), paddingHorizontal: space(3) }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), backgroundColor: colors.card, borderRadius: radius, borderWidth: 1, borderColor: colors.border, marginHorizontal: space(4), marginTop: space(2), marginBottom: space(1), paddingHorizontal: space(3), minHeight: 48 }}>
             <Icon name={icons.search} size={18} color={colors.muted} />
             <TextInput
               value={search}
@@ -90,6 +91,9 @@ export function GroupDirectory({ kind, header }: { kind: Exclude<GroupKind, 'yea
               accessibilityLabel={`Search ${label.many.toLowerCase()}`}
               style={{ flex: 1, paddingVertical: space(3), fontSize: 16, color: colors.text }}
               autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="search"
+              clearButtonMode="while-editing"
             />
           </View>
           <ErrorText>{error}</ErrorText>
@@ -100,7 +104,7 @@ export function GroupDirectory({ kind, header }: { kind: Exclude<GroupKind, 'yea
         loading ? undefined : (
           <View style={{ padding: space(4) }}>
             {filtered.length === 0 ? <Empty title={`No ${label.many.toLowerCase()} found`} body={search ? `Can't find "${search}"? Create it below.` : undefined} /> : null}
-            <Text style={{ color: colors.muted, textAlign: 'center', marginBottom: space(3) }}>
+            <Text style={{ color: colors.muted, textAlign: 'center', marginBottom: space(3), fontSize: 14, lineHeight: 20 }}>
               Don't see your {label.one.toLowerCase()}? Add it, and an ambassador will verify it.
             </Text>
             <Button title={`Add a ${label.one.toLowerCase()}`} kind="secondary" onPress={() => router.push({ pathname: '/group/new', params: { kind, name: search } })} />

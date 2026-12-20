@@ -1,6 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { GroupRow } from '@/components/Pages';
 import { Button, ErrorText, Field, SectionTitle, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';

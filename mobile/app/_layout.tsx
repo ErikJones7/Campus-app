@@ -1,9 +1,12 @@
 import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold } from '@expo-google-fonts/figtree';
+import { FamiljenGrotesk_400Regular, FamiljenGrotesk_500Medium, FamiljenGrotesk_600SemiBold, FamiljenGrotesk_700Bold } from '@expo-google-fonts/familjen-grotesk';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
-import { colors } from '@/constants/theme';
+import { colors, fonts } from '@/constants/theme';
 import { SessionProvider, useSession } from '@/lib/session';
 
 export { ErrorBoundary } from 'expo-router';
@@ -25,18 +28,24 @@ export default function RootLayout() {
 
 function RootStack() {
   const { loading, session, profile } = useSession();
+  // Bundled fonts (no network). If loading fails the app still opens in the system font.
+  const [fontsLoaded, fontError] = useFonts({
+    Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold,
+    FamiljenGrotesk_400Regular, FamiljenGrotesk_500Medium, FamiljenGrotesk_600SemiBold, FamiljenGrotesk_700Bold,
+  });
+  const fontsReady = fontsLoaded || !!fontError;
 
   useEffect(() => {
-    if (!loading) SplashScreen.hideAsync();
-  }, [loading]);
+    if (!loading && fontsReady) SplashScreen.hideAsync();
+  }, [loading, fontsReady]);
 
-  if (loading || (session && !profile)) return null;
+  if (loading || !fontsReady || (session && !profile)) return null;
 
   const signedIn = !!session && !!profile;
   const ready = signedIn && profile!.onboarded && !profile!.banned_at;
 
   return (
-    <Stack screenOptions={{ headerBackTitle: 'Back', headerTintColor: colors.primary, headerTitleStyle: { color: colors.text }, headerStyle: { backgroundColor: colors.bg }, headerShadowVisible: false }}>
+    <Stack screenOptions={{ headerBackTitle: 'Back', headerTintColor: colors.primary, headerTitleStyle: { color: colors.text, fontFamily: fonts.text[600], fontSize: 17 }, headerStyle: { backgroundColor: colors.bg }, headerShadowVisible: false }}>
       <Stack.Protected guard={ready}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="compose" options={{ presentation: 'modal', title: 'New post' }} />

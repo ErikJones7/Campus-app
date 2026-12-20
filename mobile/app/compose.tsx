@@ -2,7 +2,8 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
+import { Text } from '@/components/Text';
 import { Button, Chip, ErrorText, Field, Icon, icons, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
@@ -73,13 +74,13 @@ export default function Compose() {
         {images.map((img, i) => (
           <View key={img.uri}>
             <Image source={{ uri: img.uri }} style={{ width: 80, height: 80, borderRadius: 8 }} />
-            <Pressable accessibilityLabel="Remove photo" onPress={() => setImages(images.filter((_, j) => j !== i))} style={{ position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, padding: 2 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Remove photo" onPress={() => setImages(images.filter((_, j) => j !== i))} style={{ position: 'absolute', top: 4, right: 4, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 999, padding: 2 }}>
               <Icon name={icons.close} size={14} color="#fff" />
             </Pressable>
           </View>
         ))}
         {images.length < 4 ? (
-          <Pressable onPress={pick} accessibilityLabel="Add photos" style={{ width: 80, height: 80, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
+          <Pressable accessibilityRole="button" onPress={pick} accessibilityLabel="Add photos" style={{ width: 80, height: 80, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={icons.photo} color={colors.muted} />
           </Pressable>
         ) : null}
