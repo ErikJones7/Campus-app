@@ -4,7 +4,7 @@ import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { colors, space, T } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
-import { KIND_LABEL, loadEvents, loadGames, loadGroup, loadMembers, myFollows, setFollow } from '@/lib/groups';
+import { isStoryManager, KIND_LABEL, loadEvents, loadGames, loadGroup, loadMembers, myFollows, setFollow } from '@/lib/groups';
 import { loadStoryRail, setOpenRail } from '@/lib/stories';
 import { isModerator, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -74,9 +74,11 @@ export function GroupPage({ groupId }: { groupId: string }) {
   const leader = me?.role === 'leader' && (!isYear || inYear);
   const officer = (me?.role === 'leader' || me?.role === 'manager') && (!isYear || inYear);
   const canManage = leader || mod;
-  const canPost = isYear ? inYear : group.posting === 'leaders' ? officer : !!me;
+  // Everyone on the roster posts; only social media managers post stories as the page.
+  const canPost = isYear ? inYear : !!me;
+  const storyManager = isStoryManager(me) && (!isYear || inYear);
   const leaders = members.filter((m) => m.role === 'leader');
-  const managers = members.filter((m) => m.role === 'manager');
+  const managers = members.filter((m) => isStoryManager(m));
   const followable = group.kind === 'team' || group.kind === 'club';
   const label = KIND_LABEL[group.kind];
 
@@ -97,7 +99,8 @@ export function GroupPage({ groupId }: { groupId: string }) {
     actions.push({ label: 'Merge into another page (ambassador)', onPress: () => router.push({ pathname: '/group/merge', params: { id: group.id } }) });
     actions.push({ label: group.hidden ? 'Unhide page (ambassador)' : 'Hide page (ambassador)', destructive: !group.hidden, onPress: () => (group.hidden ? rpc('mod_set_hidden', { p_target_type: 'group', p_target_id: group.id, p_hidden: false }) : setConfirm('hide')) });
   }
-  if (officer) actions.push({ label: 'Post a story as this page', onPress: () => router.push({ pathname: '/story/new', params: { group: group.id } }) });
+  if (storyManager) actions.push({ label: 'Post a story as this page', onPress: () => router.push({ pathname: '/story/new', params: { group: group.id } }) });
+  if (leader && me) actions.push({ label: me.story_manager ? 'Stop running this page’s stories' : 'Run this page’s stories myself', onPress: () => rpc('set_social_manager', { p_group: group.id, p_user: profile.id, p_on: !me.story_manager }) });
   if (!leader && followable)
     actions.push({ label: group.kind === 'team' ? 'I\'m a captain' : 'I\'m a leader of this club', onPress: () => router.push({ pathname: '/group/lead', params: { id: group.id, kind: group.kind } }) });
   if (!leader && inYear) actions.push({ label: 'I\'m the class president', onPress: () => router.push({ pathname: '/group/lead', params: { id: group.id, kind: 'year' } }) });
@@ -108,12 +111,9 @@ export function GroupPage({ groupId }: { groupId: string }) {
   if (memberMenu) {
     const m = memberMenu;
     memberActions.push({ label: 'View profile', onPress: () => router.push(`/user/${m.user_id}`) });
-    if (canManage && m.role !== 'leader') {
-      memberActions.push(
-        m.role === 'manager'
-          ? { label: 'Remove social media manager role', onPress: () => set(m, 'member', null) }
-          : { label: 'Make social media manager', onPress: () => set(m, 'manager', 'Social media') },
-      );
+    if (canManage) {
+      const on = isStoryManager(m);
+      memberActions.push({ label: on ? 'Remove as social media manager' : 'Make social media manager', onPress: () => rpc('set_social_manager', { p_group: group.id, p_user: m.user_id, p_on: !on }) });
     }
     // Leaders are named by an ambassador on class pages, and by leaders on clubs and teams.
     if (canManage && (!isYear || mod)) {
@@ -228,12 +228,12 @@ export function GroupPage({ groupId }: { groupId: string }) {
             )}
             {canManage ? <Button title="Edit page" kind="secondary" onPress={() => router.push({ pathname: '/group/edit', params: { id: group.id } })} style={{ flex: 1 }} /> : null}
           </View>
-        ) : officer ? (
+        ) : storyManager ? (
           <View style={{ flexDirection: 'row', gap: space(2), marginTop: space(4) }}>
             <Button title="Post a class story" kind="secondary" onPress={() => router.push({ pathname: '/story/new', params: { group: group.id } })} style={{ flex: 1 }} />
           </View>
         ) : null}
-        {!isYear && officer ? (
+        {!isYear && storyManager ? (
           <Button title="Post a story as this page" kind="ghost" onPress={() => router.push({ pathname: '/story/new', params: { group: group.id } })} style={{ marginTop: space(2) }} />
         ) : null}
         <ErrorText>{note}</ErrorText>
@@ -250,7 +250,7 @@ export function GroupPage({ groupId }: { groupId: string }) {
       ) : null}
       {seg === 'posts' && !canPost && !isYear ? (
         <Text style={[T.small, { paddingHorizontal: space(4), paddingVertical: space(3) }]}>
-          {group.posting === 'leaders' ? `Only ${group.kind === 'team' ? 'captains' : 'leaders'} and the page's social media managers post here. Everyone can comment.` : `Join to post here.`}
+          {group.kind === 'team' ? 'Only players on the roster post here. Everyone can comment.' : 'Join to post here. Everyone can comment.'}
         </Text>
       ) : null}
       {seg === 'events' && canManage ? (

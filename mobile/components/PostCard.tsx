@@ -15,6 +15,7 @@ import { timeAgo } from '@/lib/time';
 import type { Post } from '@/lib/types';
 import { Avatar } from './Avatar';
 import { GroupAvatar, VerifiedMark } from './Pages';
+import { PostMedia } from './PostMedia';
 import { ActionSheet, Confirm, Icon, icons, type SheetAction } from './ui';
 
 export { POST_SELECT };
@@ -33,7 +34,6 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
   const [likes, setLikes] = useState(post.like_count);
   const [isReposted, setReposted] = useState(reposted);
   const [reposts, setReposts] = useState(post.repost_count ?? 0);
-  const urls = useSignedUrls('post-images', post.image_paths);
   const mine = post.author_id === profile?.id;
   const mod = isModerator(profile);
   // Leaders' announcements on a club or team page appear as the page itself.
@@ -171,21 +171,7 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
 
           <Pressable accessibilityRole={linkToDetail ? 'link' : undefined} accessibilityHint={linkToDetail ? 'Opens the post and its replies' : undefined} disabled={!linkToDetail} onPress={() => router.push(`/post/${post.id}`)}>
             {post.body ? <Text style={{ fontSize: large ? 19 : 16, lineHeight: large ? 26 : 22, color: colors.text, marginTop: 2 }}>{post.body}</Text> : null}
-            {urls.length ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 2, marginTop: space(2.5), borderRadius: radius + 4, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
-                {urls.map((u, i) =>
-                  u ? (
-                    <Image
-                      key={i}
-                      source={{ uri: u }}
-                      accessibilityLabel={`Photo ${i + 1} of ${urls.length}`}
-                      style={{ width: urls.length === 1 ? '100%' : '49.6%', aspectRatio: urls.length === 1 ? 16 / 10 : 1, backgroundColor: colors.surface }}
-                      contentFit="cover"
-                    />
-                  ) : null,
-                )}
-              </View>
-            ) : null}
+            <PostMedia post={post} />
           </Pressable>
 
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginLeft: -space(2), marginRight: space(6) }}>

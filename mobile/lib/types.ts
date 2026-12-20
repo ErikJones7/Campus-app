@@ -36,6 +36,11 @@ export type Post = {
   author_id: string;
   body: string;
   image_paths: string[];
+  video_path?: string | null;
+  video_poster_path?: string | null;
+  file_path?: string | null;
+  file_name?: string | null;
+  file_size?: number | null;
   like_count: number;
   comment_count: number;
   report_count: number;

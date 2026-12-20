@@ -8,13 +8,13 @@ import { space } from '@/constants/theme';
 type Seg = 'all' | 'mine';
 
 export default function Classes() {
-  const [seg, setSeg] = useState<Seg>('all');
+  const [seg, setSeg] = useState<Seg>('mine');
   return (
     <View style={[styles.screen, { paddingTop: space(2) }]}>
       <Segmented<Seg>
         options={[
-          { key: 'all', label: 'All classes' },
           { key: 'mine', label: 'My classes' },
+          { key: 'all', label: 'All classes' },
         ]}
         value={seg}
         onChange={setSeg}

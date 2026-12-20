@@ -12,16 +12,16 @@ import type { ClubEvent } from '@/lib/types';
 
 type Seg = 'all' | 'upcoming' | 'mine';
 
-// Clubs: every club, this school week's club events (Sunday to Saturday), and your clubs.
+// Clubs: your clubs first, then every club, and this school week's club events (Sunday to Saturday).
 export default function Clubs() {
-  const [seg, setSeg] = useState<Seg>('all');
+  const [seg, setSeg] = useState<Seg>('mine');
   return (
     <View style={[styles.screen, { paddingTop: space(2) }]}>
       <Segmented<Seg>
         options={[
+          { key: 'mine', label: 'My clubs' },
           { key: 'all', label: 'All clubs' },
           { key: 'upcoming', label: 'Upcoming' },
-          { key: 'mine', label: 'My clubs' },
         ]}
         value={seg}
         onChange={setSeg}

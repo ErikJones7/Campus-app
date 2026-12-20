@@ -10,24 +10,25 @@ import { friendlyError } from '@/lib/errors';
 import { loadGames, loadWeekGames, schoolWeek } from '@/lib/groups';
 import type { Game } from '@/lib/types';
 
-type Seg = 'scores' | 'upcoming' | 'mine';
+type Seg = 'mine' | 'all' | 'scores' | 'upcoming';
 
-// Sports: live and final scores, this school week's games (Sunday to Saturday), and your teams.
+// Sports: your teams first, then every team, live and final scores, and this school week's games (Sunday to Saturday).
 // Each team's full schedule lives on its own team page.
 export default function Sports() {
-  const [seg, setSeg] = useState<Seg>('scores');
+  const [seg, setSeg] = useState<Seg>('mine');
   return (
     <View style={[styles.screen, { paddingTop: space(2) }]}>
       <Segmented<Seg>
         options={[
+          { key: 'mine', label: 'My teams' },
+          { key: 'all', label: 'All teams' },
           { key: 'scores', label: 'Scores' },
           { key: 'upcoming', label: 'Upcoming' },
-          { key: 'mine', label: 'My teams' },
         ]}
         value={seg}
         onChange={setSeg}
       />
-      {seg === 'mine' ? <GroupDirectory kind="team" only="mine" /> : seg === 'scores' ? <Scores /> : <Upcoming />}
+      {seg === 'mine' || seg === 'all' ? <GroupDirectory key={seg} kind="team" only={seg} /> : seg === 'scores' ? <Scores /> : <Upcoming />}
     </View>
   );
 }

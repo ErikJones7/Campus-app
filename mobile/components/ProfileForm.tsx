@@ -1,4 +1,3 @@
-import * as ImagePicker from 'expo-image-picker';
 import { Link } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -7,6 +6,8 @@ import { TERMS_URL } from '@/constants/config';
 import { accents, colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { uploadImage } from '@/lib/images';
+import { pickAndCrop } from '@/lib/media';
+import { LibraryThumb } from '@/components/LibraryThumb';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { Avatar } from './Avatar';
@@ -32,11 +33,11 @@ export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; on
   const [error, setError] = useState<string | null>(null);
 
   async function pickPhoto(which: 'avatar' | 'banner' = 'avatar') {
-    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: which === 'avatar' ? [1, 1] : [3, 1], quality: 0.7 });
-    if (res.canceled || !res.assets[0]) return;
     try {
+      const c = await pickAndCrop(which);
+      if (!c) return;
       setBusy(true);
-      const path = await uploadImage('avatars', profile!.school_id, profile!.id, res.assets[0].uri, res.assets[0].mimeType);
+      const path = await uploadImage('avatars', profile!.school_id, profile!.id, c.uri, 'image/jpeg');
       if (which === 'avatar') setAvatar(path);
       else setBanner(path);
     } catch (e) {
@@ -111,7 +112,10 @@ export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; on
       ) : null}
       <Pressable accessibilityRole="button" onPress={() => pickPhoto('avatar')} style={{ alignItems: 'center', marginBottom: space(6) }} accessibilityLabel="Change profile photo">
         <Avatar path={avatar} name={name} size={88} />
-        <Text style={{ color: colors.primary, marginTop: space(2) }}>{avatar ? 'Change photo' : 'Add a photo'}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), marginTop: space(2) }}>
+          <LibraryThumb size={20} />
+          <Text style={{ color: colors.primary }}>{avatar ? 'Change photo' : 'Add a photo'}</Text>
+        </View>
       </Pressable>
       <Field label="Name" value={name} onChangeText={setName} placeholder="First and last name" maxLength={60} />
       <Field

@@ -54,6 +54,10 @@ export const icons = {
   camera: { ios: 'camera', android: 'photo_camera', web: 'photo_camera' },
   trash: { ios: 'trash', android: 'delete', web: 'delete' },
   flag: { ios: 'flag', android: 'flag', web: 'flag' },
+  video: { ios: 'video', android: 'videocam', web: 'videocam' },
+  file: { ios: 'doc', android: 'attach_file', web: 'attach_file' },
+  play: { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' },
+  chevronDown: { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' },
 } satisfies Record<string, IconName>;
 
 export type { IconName };

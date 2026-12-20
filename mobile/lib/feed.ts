@@ -30,7 +30,7 @@ export async function loadPosts(opts: FeedScope & { before?: string | null } = {
   let q = supabase.from('posts').select(POST_SELECT).order('created_at', { ascending: false }).limit(PAGE);
   if (opts.authorId) q = q.eq('author_id', opts.authorId);
   if (opts.groupId) q = q.eq('group_id', opts.groupId);
-  if (opts.mediaOnly) q = q.neq('image_paths', '{}');
+  if (opts.mediaOnly) q = q.or('image_paths.neq.{},video_path.not.is.null');
   if (opts.before) q = q.lt('created_at', opts.before);
   const { data, error } = await q;
   if (error) throw error;
