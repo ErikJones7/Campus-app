@@ -35,6 +35,13 @@ Plan: https://claude.ai/artifact/YKWfqTt85gY2ehHEp8pUA2
 - Owner admin: a new "Import pages" tab loads a school's class, club and team lists. Paste one per line as `kind, name, code or sport`.
 - Security checks: `supabase/tests/phase2_checks.sql` (39 checks).
 
+## UI revamp (after Phase 2)
+
+- Fonts: Familjen Grotesk for headings and Figtree for text, bundled with the app and the website (SIL Open Font License). `mobile/components/Text.tsx` applies them, so screens keep using plain `fontWeight`.
+- Design tokens live in `mobile/constants/theme.ts` (colors, type scale `T`, spacing, radius, 44pt tap size). The website uses the same values in `web/src/app/globals.css`.
+- Rules: sentence case, no all-caps labels or badges, open rows instead of stacked cards, apricot only for what's selected or the main action.
+- Checked with Taste Skill's page check (no findings), Vercel's web interface guidelines, and axe-core accessibility scans (no violations).
+
 ## Agent skills
 
 `skills-lock.json` pins Taste Skill, Vercel's web-design-guidelines, and the Strix security-testing skills. Restore them with `npx skills install`. They are not applied to the app yet.
