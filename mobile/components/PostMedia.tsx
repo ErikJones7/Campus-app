@@ -18,7 +18,7 @@ export function PostMedia({ post }: { post: Post }) {
   if (!urls.length) return null;
   const one = urls.length === 1;
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 2, marginTop: space(2.5), borderRadius: radius + 4, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, maxWidth: one ? 420 : undefined }}>
+    <View style={{ width: '100%', alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: 2, marginTop: space(2.5), borderRadius: radius + 4, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, maxWidth: one ? 420 : undefined }}>
       {urls.map((u, i) =>
         u ? (
           <Image
@@ -26,6 +26,7 @@ export function PostMedia({ post }: { post: Post }) {
             source={{ uri: u }}
             accessibilityLabel={`Photo ${i + 1} of ${urls.length}`}
             style={{ width: one ? '100%' : '49.6%', aspectRatio: 4 / 5, backgroundColor: colors.surface }}
+            transition={150}
             contentFit="cover"
           />
         ) : null,
@@ -38,12 +39,12 @@ function PostVideo({ path, poster }: { path: string; poster: string | null }) {
   const [started, setStarted] = useState(false);
   const [posterUrl] = useSignedUrls('post-images', [poster]);
   return (
-    <View style={{ marginTop: space(2.5), borderRadius: radius + 4, overflow: 'hidden', aspectRatio: 4 / 5, maxWidth: 420, width: '100%', backgroundColor: '#000' }}>
+    <View style={{ marginTop: space(2.5), borderRadius: radius + 4, overflow: 'hidden', aspectRatio: 4 / 5, maxWidth: 420, width: '100%', alignSelf: 'stretch', backgroundColor: '#000' }}>
       {started ? (
         <Player path={path} />
       ) : (
         <Pressable accessibilityRole="button" accessibilityLabel="Play video" onPress={() => setStarted(true)} style={{ flex: 1 }}>
-          {posterUrl ? <Image source={{ uri: posterUrl }} style={{ position: 'absolute', inset: 0 }} contentFit="cover" accessibilityIgnoresInvertColors /> : null}
+          {posterUrl ? <Image source={{ uri: posterUrl }} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityIgnoresInvertColors /> : null}
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
               <Icon name={icons.play} color="#fff" size={30} />

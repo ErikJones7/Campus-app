@@ -38,7 +38,8 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
   const mod = isModerator(profile);
   // Leaders' announcements on a club or team page appear as the page itself.
   const asPage = post.kind === 'announcement' && post.group && post.group.kind !== 'year' ? post.group : null;
-  const canRepost = !post.group_id && !post.hidden;
+  const friendsOnly = post.audience === 'friends';
+  const canRepost = !post.group_id && !post.hidden && !friendsOnly;
   const name = asPage ? asPage.name : post.author?.display_name || 'Student';
 
   async function toggleLike() {
@@ -116,6 +117,7 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
   const sub = [
     asPage ? `by ${post.author?.display_name ?? 'a leader'}` : post.author?.handle ? `@${post.author.handle}` : null,
     timeAgo(post.created_at),
+    friendsOnly ? 'Friends' : null,
   ].filter(Boolean).join(' · ');
 
   return (
@@ -182,7 +184,7 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
               active={isReposted}
               activeColor={colors.repost}
               disabled={!canRepost}
-              label={canRepost ? `${isReposted ? 'Undo repost' : 'Repost'}, ${reposts} repost${reposts === 1 ? '' : 's'}` : 'Posts on pages can’t be reposted'}
+              label={canRepost ? `${isReposted ? 'Undo repost' : 'Repost'}, ${reposts} repost${reposts === 1 ? '' : 's'}` : friendsOnly ? 'Friends-only posts can’t be reposted' : 'Posts on pages can’t be reposted'}
               onPress={toggleRepost}
             />
             <Action icon={isLiked ? icons.heartFill : icons.heart} count={likes} active={isLiked} activeColor={colors.like} label={`${isLiked ? 'Unlike' : 'Like'}, ${likes} like${likes === 1 ? '' : 's'}`} onPress={toggleLike} />

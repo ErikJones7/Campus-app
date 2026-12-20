@@ -2,7 +2,7 @@ import { CameraView, useCameraPermissions, useMicrophonePermissions, type Camera
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, TextInput as RNTextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, TextInput as RNTextInput, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -265,7 +265,7 @@ function CaptureStep({
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
         <View style={{ width, height, borderRadius: 16, overflow: 'hidden', backgroundColor: '#111', alignItems: 'center', justifyContent: 'center' }}>
           {granted ? (
-            <CameraView ref={cam} style={{ position: 'absolute', inset: 0 }} facing={facing} mode={mode} onCameraReady={() => setReady(true)} mute={false} />
+            <CameraView ref={cam} style={{ position: 'absolute', inset: 0 }} facing={facing} mirror={facing === 'front'} mode={mode} onCameraReady={() => setReady(true)} mute={false} />
           ) : (
             <View style={{ padding: 24, alignItems: 'center', gap: 12 }}>
               <Icon name={icons.camera} size={36} color="#aaa" />
@@ -354,6 +354,7 @@ function EditStep({
   onNext: () => void;
 }) {
   const [editing, setEditing] = useState<Overlay | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   function addText() {
     const onTemplate = media.kind === 'template';
@@ -367,6 +368,7 @@ function EditStep({
     if (!editing) return;
     const rest = overlays.filter((o) => o.id !== editing.id);
     setOverlays(editing.text.trim() ? [...rest, editing] : rest);
+    setSelectedId(editing.text.trim() ? editing.id : null);
     setEditing(null);
   }
   function update(id: string, patch: Partial<Overlay>) {
@@ -378,10 +380,6 @@ function EditStep({
       <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Start over" onPress={onBack} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={icons.close} color={INK} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Add text" onPress={addText} style={{ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: '#222', flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Text style={{ color: INK, fontFamily: fonts.display[700], fontSize: 18 }}>Aa</Text>
-          <Text style={{ color: INK, fontFamily: fonts.text[600], fontSize: 14 }}>Text</Text>
         </Pressable>
       </View>
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
@@ -397,14 +395,32 @@ function EditStep({
             muted
           />
           {fontsReady
-            ? overlays
+            ? [...overlays.filter((o) => o.id !== selectedId), ...overlays.filter((o) => o.id === selectedId)]
                 .filter((o) => o.id !== editing?.id)
-                .map((o) => <EditableText key={o.id} o={o} width={width} height={height} onChange={(p) => update(o.id, p)} onTap={() => setEditing(o)} />)
+                .map((o) => (
+                  <EditableText
+                    key={o.id}
+                    o={o}
+                    width={width}
+                    height={height}
+                    selected={o.id === selectedId}
+                    onChange={(p) => update(o.id, p)}
+                    onSelect={() => setSelectedId(o.id)}
+                    onEdit={() => setEditing(overlays.find((x) => x.id === o.id) ?? o)}
+                    onDeselect={() => setSelectedId(null)}
+                  />
+                ))
             : null}
+          {/* Side bar: tools sit on the right edge of the story, within thumb reach. */}
+          <View style={{ position: 'absolute', top: 12, right: 10, gap: 12, alignItems: 'center' }} pointerEvents="box-none">
+            <Pressable accessibilityRole="button" accessibilityLabel="Add text" onPress={() => { setSelectedId(null); addText(); }} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: INK, fontFamily: fonts.display[700], fontSize: 18 }}>Aa</Text>
+            </Pressable>
+          </View>
         </View>
       </View>
       <View style={{ height: 76, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 }}>
-        <Text style={{ color: '#aaa', fontSize: 13, flex: 1 }}>{overlays.length ? 'Drag, pinch or twist text. Tap to edit.' : 'Add text, or go on without it.'}</Text>
+        <Text style={{ color: '#aaa', fontSize: 13, flex: 1 }}>{selectedId ? 'Two fingers anywhere to resize or rotate. Tap the text to edit.' : overlays.length ? 'Tap text to select it.' : 'Tap Aa to add text, or go on without it.'}</Text>
         <Pressable accessibilityRole="button" onPress={onNext} style={{ minHeight: 48, paddingHorizontal: 22, borderRadius: 24, backgroundColor: INK, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text style={{ color: '#000', fontFamily: fonts.text[700], fontSize: 16 }}>Next</Text>
           <Icon name={icons.chevron} color="#000" size={18} />
@@ -424,12 +440,18 @@ function EditStep({
   );
 }
 
-// One text on the story: drag to move, pinch to resize, twist with two fingers to rotate.
-function EditableText({ o, width, height, onChange, onTap }: { o: Overlay; width: number; height: number; onChange: (p: Partial<Overlay>) => void; onTap: () => void }) {
+// One text on the story. Tap it to select it: a box appears, then drag it, or use two fingers
+// anywhere on the story to resize and rotate it. Tap the selected text again to edit it; tap
+// anywhere else to put the box away.
+function EditableText({ o, width, height, selected, onChange, onSelect, onEdit, onDeselect }: {
+  o: Overlay; width: number; height: number; selected: boolean;
+  onChange: (p: Partial<Overlay>) => void; onSelect: () => void; onEdit: () => void; onDeselect: () => void;
+}) {
   const x = useSharedValue(o.x * width);
   const y = useSharedValue(o.y * height);
   const size = useSharedValue(o.size);
   const rot = useSharedValue(o.rotation);
+  const box = useSharedValue({ w: 0, h: 0 });
   const start = useSharedValue({ x: 0, y: 0, size: 0, rot: 0 });
 
   const commit = (nx: number, ny: number, ns: number, nr: number) => onChange({ x: nx, y: ny, size: ns, rotation: nr });
@@ -437,7 +459,11 @@ function EditableText({ o, width, height, onChange, onTap }: { o: Overlay; width
   const pan = usePanGesture({
     onBegin: () => {
       'worklet';
-      start.value = { x: x.value, y: y.value, size: size.value, rot: rot.value };
+      start.value = { ...start.value, x: x.value, y: y.value };
+    },
+    onActivate: () => {
+      'worklet';
+      if (!selected) runOnJS(onSelect)();
     },
     onUpdate: (e) => {
       'worklet';
@@ -477,13 +503,30 @@ function EditableText({ o, width, height, onChange, onTap }: { o: Overlay; width
       runOnJS(commit)(x.value / width, y.value / height, size.value, rot.value);
     },
   });
-  const tap = useTapGesture({
+  // Unselected: a tap selects. Selected: the whole story listens, so two fingers work anywhere.
+  const tapText = useTapGesture({
     onDeactivate: () => {
       'worklet';
-      runOnJS(onTap)();
+      runOnJS(onSelect)();
     },
   });
-  const gesture = useSimultaneousGestures(pan, pinch, rotate, tap);
+  const tapLayer = useTapGesture({
+    onDeactivate: (e) => {
+      'worklet';
+      // Was the tap on the selected text (allowing for its size and a little slack)?
+      const k = size.value / o.size;
+      const dx = e.x - x.value;
+      const dy = e.y - y.value;
+      const c = Math.cos(-rot.value);
+      const sn = Math.sin(-rot.value);
+      const lx = dx * c - dy * sn;
+      const ly = dx * sn + dy * c;
+      const hit = Math.abs(lx) <= (box.value.w * k) / 2 + 16 && Math.abs(ly) <= (box.value.h * k) / 2 + 16;
+      runOnJS(hit ? onEdit : onDeselect)();
+    },
+  });
+  const textGesture = useSimultaneousGestures(pan, tapText);
+  const layerGesture = useSimultaneousGestures(pan, pinch, rotate, tapLayer);
 
   const style = useAnimatedStyle(() => ({
     position: 'absolute',
@@ -492,15 +535,30 @@ function EditableText({ o, width, height, onChange, onTap }: { o: Overlay; width
     transform: [{ translateX: '-50%' }, { translateY: '-50%' }, { rotate: `${rot.value}rad` }],
   }));
   const textScale = useAnimatedStyle(() => ({ transform: [{ scale: size.value / o.size }] }));
+  // The box stays a thin line however big the text gets.
+  const boxStyle = useAnimatedStyle(() => ({ borderWidth: 1.5 / (size.value / o.size) }));
 
-  return (
-    <GestureDetector gesture={gesture}>
-      <Animated.View style={[style, { maxWidth: width * 0.9 }]} accessible accessibilityRole="button" accessibilityLabel={`Text: ${o.text}. Tap to edit.`}>
-        <Animated.View style={textScale}>
+  const label = (
+    <Animated.View style={[style, { maxWidth: width * 0.9 }]} pointerEvents={selected ? 'none' : 'auto'} accessible accessibilityRole="button" accessibilityLabel={`Text: ${o.text}. ${selected ? 'Selected.' : 'Tap to select.'}`}>
+      <Animated.View style={textScale}>
+        <Animated.View
+          onLayout={(e) => (box.value = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+          style={[{ padding: 8, borderRadius: 8, borderStyle: 'dashed', borderColor: selected ? 'rgba(255,255,255,0.95)' : 'transparent' }, selected ? boxStyle : { borderWidth: 1.5 }]}
+        >
           <OverlayLabel o={o} fontSize={Math.max(12, o.size * width)} />
         </Animated.View>
       </Animated.View>
-    </GestureDetector>
+    </Animated.View>
+  );
+
+  if (!selected) return <GestureDetector gesture={textGesture}>{label}</GestureDetector>;
+  return (
+    <>
+      {label}
+      <GestureDetector gesture={layerGesture}>
+        <View style={StyleSheet.absoluteFill} accessible accessibilityRole="button" accessibilityLabel="Selected text. Tap it to edit, or tap elsewhere to finish." accessibilityActions={[{ name: 'activate' }]} onAccessibilityAction={onEdit} />
+      </GestureDetector>
+    </>
   );
 }
 

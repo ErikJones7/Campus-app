@@ -7,6 +7,8 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { View } from 'react-native';
+import { LaunchSplash } from '@/components/LaunchSplash';
 import { warmUpPicker } from '@/lib/media';
 import { colors, fonts } from '@/constants/theme';
 import { AppearanceProvider } from '@/lib/appearance';
@@ -47,12 +49,17 @@ function RootStack() {
   });
   const fontsReady = fontsLoaded || !!fontError;
 
-  useEffect(() => {
-    if (!loading && fontsReady) SplashScreen.hideAsync();
-  }, [loading, fontsReady]);
+  const appReady = !loading && fontsReady && !(session && !profile);
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {appReady ? <AppStack /> : null}
+      <LaunchSplash ready={appReady} fontsReady={fontsReady} />
+    </View>
+  );
+}
 
-  if (loading || !fontsReady || (session && !profile)) return null;
-
+function AppStack() {
+  const { session, profile } = useSession();
   const signedIn = !!session && !!profile;
   const ready = signedIn && profile!.onboarded && !profile!.banned_at;
 

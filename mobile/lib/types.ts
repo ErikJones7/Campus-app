@@ -37,6 +37,7 @@ export type Post = {
   body: string;
   image_paths: string[];
   video_path?: string | null;
+  audience?: 'campus' | 'friends';
   video_poster_path?: string | null;
   file_path?: string | null;
   file_name?: string | null;

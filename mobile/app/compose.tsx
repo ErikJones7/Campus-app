@@ -22,7 +22,7 @@ type Attach =
   | { kind: 'file'; file: PickedFile }
   | null;
 
-type Target = { id: string | null; name: string; kind: Group['kind'] | null; officer: boolean; group?: Pick<Group, 'id' | 'name' | 'kind' | 'code' | 'avatar_path' | 'verified'> | null };
+type Target = { id: string | null; name: string; kind: Group['kind'] | null; officer: boolean; friends?: boolean; group?: Pick<Group, 'id' | 'name' | 'kind' | 'code' | 'avatar_path' | 'verified'> | null };
 
 // New post. The attach toolbar sits right above the keyboard, within thumb reach.
 export default function Compose() {
@@ -30,6 +30,8 @@ export default function Compose() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ groupId?: string; groupName?: string; groupKind?: Group['kind']; leader?: string }>();
   const campus: Target = { id: null, name: school?.short_name || school?.name || 'Campus', kind: null, officer: false };
+  const friendsOnly: Target = { id: null, name: 'Friends', kind: null, officer: false, friends: true };
+  const same = (a: Target, b: Target) => a.id === b.id && !!a.friends === !!b.friends;
   const [target, setTarget] = useState<Target>(params.groupId ? { id: params.groupId, name: params.groupName ?? 'Page', kind: params.groupKind ?? null, officer: !!params.leader } : campus);
   const [targets, setTargets] = useState<Target[]>([]);
   const [chooser, setChooser] = useState(false);
@@ -129,7 +131,7 @@ export default function Compose() {
       return path;
     };
     try {
-      const row: Record<string, unknown> = { body: body.trim(), image_paths: [], group_id: target.id, kind };
+      const row: Record<string, unknown> = { body: body.trim(), image_paths: [], group_id: target.id, kind, audience: target.friends ? 'friends' : 'campus' };
       if (attach?.kind === 'images') {
         const paths: string[] = [];
         for (const img of attach.items) paths.push(await up('post-images', img.uri, 'image/jpeg'));
@@ -187,7 +189,7 @@ export default function Compose() {
               onPress={() => setChooser(true)}
               style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: space(3), minHeight: 32, marginBottom: space(2) }}
             >
-              <Text style={{ color: colors.primary, fontSize: 13, fontFamily: fonts.text[600] }}>{target.id ? target.name : `${target.name} · everyone`}</Text>
+              <Text style={{ color: colors.primary, fontSize: 13, fontFamily: fonts.text[600] }}>{target.id ? target.name : target.friends ? 'Friends only' : `${target.name} · everyone`}</Text>
               <Icon name={icons.chevronDown} size={16} color={colors.primary} />
             </Pressable>
             {kinds.length > 1 ? (
@@ -244,23 +246,23 @@ export default function Compose() {
         <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: insets.bottom + space(4), maxHeight: '70%' }}>
           <Text style={{ textAlign: 'center', color: colors.muted, paddingVertical: space(3), fontSize: 13 }}>Post to</Text>
           <ScrollView>
-            {[campus, ...targets].map((t) => (
+            {[campus, friendsOnly, ...targets].map((t) => (
               <Pressable
-                key={t.id ?? 'campus'}
+                key={t.id ?? (t.friends ? 'friends' : 'campus')}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: target.id === t.id }}
+                accessibilityState={{ checked: same(target, t) }}
                 onPress={() => {
                   setTarget(t);
                   setChooser(false);
                 }}
                 style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(5) }}
               >
-                {t.group ? <GroupAvatar group={t.group} size={36} round /> : <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><Icon name={icons.grad} size={20} color={colors.primary} /></View>}
+                {t.group ? <GroupAvatar group={t.group} size={36} round /> : <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><Icon name={t.friends ? icons.friends : icons.grad} size={20} color={colors.primary} /></View>}
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.text, fontFamily: fonts.text[600], fontSize: 15 }}>{t.name}</Text>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>{t.id ? (t.kind === 'year' ? 'Only your class year' : 'Shows on the page and the Following tab') : 'Everyone at your school'}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 12 }}>{t.id ? (t.kind === 'year' ? 'Only your class year' : 'Shows on the page and the Following tab') : t.friends ? 'Only your friends, in their Friends tab' : 'Everyone at your school'}</Text>
                 </View>
-                {target.id === t.id ? <Icon name={icons.check} color={colors.primary} /> : null}
+                {same(target, t) ? <Icon name={icons.check} color={colors.primary} /> : null}
               </Pressable>
             ))}
           </ScrollView>

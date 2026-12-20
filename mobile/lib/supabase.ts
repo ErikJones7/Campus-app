@@ -1,6 +1,6 @@
 import 'react-native-url-polyfill/auto';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, processLock } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL!;
@@ -12,6 +12,9 @@ export const supabase = createClient(url, key, {
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
+    // React Native has no browser lock API; without this, the first requests after launch can wait forever
+    // on a token refresh that is still running.
+    ...(Platform.OS === 'web' ? {} : { lock: processLock }),
   },
 });
 

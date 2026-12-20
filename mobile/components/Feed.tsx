@@ -4,6 +4,7 @@ import { ActivityIndicator, FlatList, RefreshControl } from 'react-native';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { loadPosts, type FeedScope } from '@/lib/feed';
+import { useSession } from '@/lib/session';
 import type { Post } from '@/lib/types';
 import { PostCard } from './PostCard';
 import { Empty, ErrorText } from './ui';
@@ -21,9 +22,13 @@ export function Feed({ authorId, groupId, timeline, mediaOnly, canManage, showGr
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
 
+  const { session } = useSession();
+  const userId = session?.user.id;
+
   const refresh = useCallback(async () => {
     try {
-      const r = await loadPosts({ authorId, groupId, timeline, mediaOnly });
+      // If the first request after launch stalls, try once more instead of spinning forever.
+      const r = await withRetry(() => loadPosts({ authorId, groupId, timeline, mediaOnly }));
       setPosts(r.posts);
       setLiked(r.liked);
       setReposted(r.reposted);
@@ -38,7 +43,7 @@ export function Feed({ authorId, groupId, timeline, mediaOnly, canManage, showGr
       setRefreshing(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authorId, groupId, timeline, mediaOnly, reloadKey]);
+  }, [authorId, groupId, timeline, mediaOnly, reloadKey, userId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -76,4 +81,14 @@ export function Feed({ authorId, groupId, timeline, mediaOnly, canManage, showGr
       onEndReachedThreshold={0.5}
     />
   );
+}
+
+async function withRetry<T>(fn: () => Promise<T>, ms = 8000): Promise<T> {
+  const timed = () => Promise.race([fn(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+  try {
+    return await timed();
+  } catch (e) {
+    if ((e as Error).message !== 'timeout') throw e;
+    return await timed();
+  }
 }
