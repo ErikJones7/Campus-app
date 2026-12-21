@@ -32,6 +32,13 @@ export function GroupPage({ groupId }: { groupId: string }) {
   const [note, setNote] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [memberMenu, setMemberMenu] = useState<Membership | null>(null);
+  // The page's group chat, if its leaders turned it on and you're on the roster (or in that class year).
+  const [pageChat, setPageChat] = useState<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      supabase.from('chats').select('id').eq('group_id', groupId).eq('kind', 'page').maybeSingle().then(({ data }) => setPageChat(data?.id ?? null));
+    }, [groupId]),
+  );
   const [confirm, setConfirm] = useState<null | 'leave' | 'hide' | 'remove'>(null);
 
   const load = useCallback(async () => {
@@ -99,6 +106,16 @@ export function GroupPage({ groupId }: { groupId: string }) {
     actions.push({ label: 'Merge into another page (ambassador)', onPress: () => router.push({ pathname: '/group/merge', params: { id: group.id } }) });
     actions.push({ label: group.hidden ? 'Unhide page (ambassador)' : 'Hide page (ambassador)', destructive: !group.hidden, onPress: () => (group.hidden ? rpc('mod_set_hidden', { p_target_type: 'group', p_target_id: group.id, p_hidden: false }) : setConfirm('hide')) });
   }
+  if (canManage)
+    actions.push({
+      label: pageChat ? 'Turn off the page group chat' : 'Turn on a group chat for this page',
+      onPress: async () => {
+        const { data, error } = await supabase.rpc('set_page_chat', { p_group: group.id, p_on: !pageChat });
+        if (error) return setNote(friendlyError(error));
+        setPageChat(pageChat ? null : (data as string));
+        setNote(pageChat ? 'Group chat turned off.' : `Group chat is on. Everyone ${isYear ? 'in this class year' : 'on the roster'} can open it from this page.`);
+      },
+    });
   if (storyManager) actions.push({ label: 'Post a story as this page', onPress: () => router.push({ pathname: '/story/new', params: { group: group.id } }) });
   if (leader && me) actions.push({ label: me.story_manager ? 'Stop running this page’s stories' : 'Run this page’s stories myself', onPress: () => rpc('set_social_manager', { p_group: group.id, p_user: profile.id, p_on: !me.story_manager }) });
   if (!leader && followable)
@@ -236,6 +253,9 @@ export function GroupPage({ groupId }: { groupId: string }) {
         {!isYear && storyManager ? (
           <Button title="Post a story as this page" kind="ghost" onPress={() => router.push({ pathname: '/story/new', params: { group: group.id } })} style={{ marginTop: space(2) }} />
         ) : null}
+        {pageChat && (canPost || mod) ? (
+          <Button title="Open group chat" kind="secondary" onPress={() => router.push({ pathname: '/chat/[id]', params: { id: pageChat } })} style={{ marginTop: space(2) }} />
+        ) : null}
         <ErrorText>{note}</ErrorText>
       </View>
       <View style={{ height: space(4) }} />
@@ -316,7 +336,7 @@ export function GroupPage({ groupId }: { groupId: string }) {
           keyExtractor={(e) => e.id}
           ListHeaderComponent={header}
           renderItem={({ item }) => (
-            <EventRow event={item} showClub={false} onPress={canManage ? () => router.push({ pathname: '/group/event', params: { group: group.id, id: item.id } }) : () => {}} />
+            <EventRow event={item} showClub={false} onPress={() => router.push({ pathname: '/event/[id]', params: { id: item.id } })} />
           )}
           ListEmptyComponent={<Empty title="Nothing scheduled" body={canManage ? 'Add meetings, events and matches so the school can see them.' : 'The leaders haven\'t posted any events yet.'} />}
           contentContainerStyle={{ paddingBottom: space(24) }}

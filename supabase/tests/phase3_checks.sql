@@ -45,6 +45,13 @@ begin
   delete from public.blocks where jordan in (blocker_id, blocked_id);
   delete from public.notification_settings where user_id in (jordan, sam);
   delete from public.friendships where (user_a = jordan and user_b = theo) or (user_a = theo and user_b = jordan);
+  -- Start from a clean slate (the demo chats, listings, events and requests come back on rollback).
+  delete from public.chats where school_id = demo;
+  delete from public.listings where school_id = demo;
+  delete from public.events where school_id = demo and group_id is null;
+  delete from public.events where group_id = film;
+  delete from public.friend_requests where jordan in (from_id, to_id);
+  delete from public.notifications where school_id = demo;
 
   -- ================= Messages =================
   perform pg_temp.as_user('jordan@demo.example.edu');
@@ -355,6 +362,46 @@ begin
   perform pg_temp.ok('organizers cannot edit RSVP counts', s like 'permission denied%');
   s := pg_temp.fails('insert into public.chat_members(chat_id, user_id, school_id) select id, auth.uid(), school_id from public.chats limit 1');
   perform pg_temp.ok('nobody can add themselves to a chat directly', s like 'permission denied%');
+end $$;
+
+-- Moderating reported messages, listings and events
+do $$
+declare jordan uuid; sam uuid; c uuid; m uuid; l uuid; s text; n int;
+begin
+  perform set_config('role', 'postgres', true);
+  select id into jordan from auth.users where email = 'jordan@demo.example.edu';
+  select id into sam from auth.users where email = 'sam@demo.example.edu';
+  perform pg_temp.as_user('sam@demo.example.edu');
+  c := public.start_direct_chat(jordan, null);
+  insert into public.messages(chat_id, body) values (c, 'mod check message') returning id into m;
+  perform pg_temp.as_user('alex@demo.example.edu');
+  s := pg_temp.fails(format('select public.mod_set_hidden(%L, %L, true)', 'message', m));
+  perform pg_temp.ok('ambassadors cannot hide a message nobody reported', s like '%not_allowed%');
+  s := pg_temp.fails(format('select * from public.mod_message_context(%L)', m));
+  perform pg_temp.ok('ambassadors cannot read an unreported message', s like '%not_allowed%');
+  perform pg_temp.as_user('jordan@demo.example.edu');
+  perform public.report_content('message', m, 'harassment', null);
+  s := pg_temp.fails(format('select public.mod_set_hidden(%L, %L, true)', 'message', m));
+  perform pg_temp.ok('students cannot use moderator hide', s like '%not_allowed%');
+  perform pg_temp.as_user('alex@demo.example.edu');
+  select count(*) into n from public.mod_report_queue() q where q.target_type = 'message' and q.target_id = m and q.preview = 'mod check message' and q.author_id = sam;
+  perform pg_temp.ok('a reported message shows in the queue with its sender', n = 1);
+  perform public.mod_set_hidden('message', m, true);
+  perform pg_temp.as_user('jordan@demo.example.edu');
+  select count(*) into n from public.messages where id = m;
+  perform pg_temp.ok('a hidden message disappears from the chat', n = 0);
+  perform pg_temp.as_user('diego@demo.example.edu');
+  insert into public.listings(title, category) values ('Mod check lamp', 'other') returning id into l;
+  perform pg_temp.as_user('jordan@demo.example.edu');
+  perform public.report_content('listing', l, 'scam', null);
+  perform pg_temp.as_user('alex@demo.example.edu');
+  perform public.mod_set_hidden('listing', l, true);
+  perform pg_temp.as_user('jordan@demo.example.edu');
+  select count(*) into n from public.listings where id = l;
+  perform pg_temp.ok('a hidden listing disappears from the marketplace', n = 0);
+  perform pg_temp.as_user('casey@review.example.edu');
+  s := pg_temp.fails(format('select public.mod_set_hidden(%L, %L, false)', 'listing', l));
+  perform pg_temp.ok('other schools cannot unhide it', s like '%not_allowed%');
 end $$;
 select test, outcome from t_results where outcome <> 'ok'
 union all select 'total ok', count(*)::text from t_results where outcome = 'ok';

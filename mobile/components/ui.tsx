@@ -58,6 +58,15 @@ export const icons = {
   file: { ios: 'doc', android: 'attach_file', web: 'attach_file' },
   play: { ios: 'play.fill', android: 'play_arrow', web: 'play_arrow' },
   chevronDown: { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' },
+  send: { ios: 'paperplane.fill', android: 'send', web: 'send' },
+  bell: { ios: 'bell', android: 'notifications', web: 'notifications' },
+  bellOff: { ios: 'bell.slash', android: 'notifications_off', web: 'notifications_off' },
+  message: { ios: 'bubble.left.and.bubble.right', android: 'forum', web: 'forum' },
+  bag: { ios: 'bag', android: 'storefront', web: 'storefront' },
+  ticket: { ios: 'ticket', android: 'confirmation_number', web: 'confirmation_number' },
+  qr: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' },
+  copy: { ios: 'doc.on.doc', android: 'content_copy', web: 'content_copy' },
+  leave: { ios: 'rectangle.portrait.and.arrow.right', android: 'logout', web: 'logout' },
 } satisfies Record<string, IconName>;
 
 export type { IconName };

@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
+import { Icon, icons } from '@/components/ui';
 import { colors, radiusLarge, space, T } from '@/constants/theme';
 import { formatTime, weekdayLabel } from '@/lib/groups';
 import type { ClubEvent, Game } from '@/lib/types';
@@ -52,28 +53,33 @@ export function DayHeader({ iso }: { iso: string }) {
   );
 }
 
-const EVENT_KIND = { event: 'Event', meeting: 'Meeting', match: 'Match' } as const;
+export const EVENT_KIND = { event: 'Event', meeting: 'Meeting', match: 'Match', dance: 'Dance', game: 'Game', social: 'Social' } as const;
 
 export function EventRow({ event, showClub = true, onPress }: { event: ClubEvent; showClub?: boolean; onPress?: () => void }) {
-  const go = onPress ?? (() => router.push(`/group/${event.group_id}`));
+  const go = onPress ?? (() => router.push(`/event/${event.id}`));
   return (
     <Pressable
       onPress={go}
       accessibilityRole="button"
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), minHeight: 64, gap: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: pressed ? colors.primarySoft : 'transparent' })}>
-      {showClub && event.group ? <GroupAvatar group={{ kind: 'club', name: event.group.name, code: event.group.code, avatar_path: event.group.avatar_path }} size={40} round /> : null}
+      {showClub && event.group ? <GroupAvatar group={{ kind: event.group.kind, name: event.group.name, code: event.group.code, avatar_path: event.group.avatar_path }} size={40} round /> : showClub ? <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><Icon name={icons.calendar} size={20} color={colors.primary} /></View> : null}
       <View style={{ flex: 1 }}>
-        {showClub && event.group ? <Text style={{ fontSize: 13, fontWeight: '500', color: colors.primary }}>{event.group.name}</Text> : null}
+        {showClub ? <Text style={{ fontSize: 13, fontWeight: '500', color: colors.primary }}>{event.group?.name ?? 'Campus event'}</Text> : null}
         <Text style={{ fontSize: 16, fontWeight: '600', color: colors.text, marginTop: 2, textDecorationLine: event.canceled ? 'line-through' : 'none' }}>{event.title}</Text>
         <Text style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>
           {EVENT_KIND[event.kind]} · {showClub ? formatTime(event.starts_at) : `${weekdayLabel(event.starts_at)}, ${formatTime(event.starts_at)}`}
           {event.location ? ` · ${event.location}` : ''}
         </Text>
-        {event.notes ? (
+        {event.notes || event.description ? (
           <Text style={{ fontSize: 14, color: colors.text, marginTop: 4 }} numberOfLines={2}>
-            {event.notes}
+            {event.notes || event.description}
           </Text>
         ) : null}
+        {event.going_count ? (
+          <Text style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>
+            {event.going_count} going{event.ticketed ? ' · Free tickets' : ''}
+          </Text>
+        ) : event.ticketed ? <Text style={{ fontSize: 13, color: colors.muted, marginTop: 2 }}>Free tickets</Text> : null}
       </View>
       {event.canceled ? <Text style={{ fontSize: 13, fontWeight: '600', color: colors.warning }}>Canceled</Text> : null}
     </Pressable>

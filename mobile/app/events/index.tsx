@@ -1,0 +1,100 @@
+import { router, Stack, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { byDay, DayHeader, EventRow } from '@/components/Schedule';
+import { Text } from '@/components/Text';
+import { Chip, Empty, ErrorText, Icon, icons, styles } from '@/components/ui';
+import { colors, space } from '@/constants/theme';
+import { friendlyError } from '@/lib/errors';
+import { loadEvents } from '@/lib/groups';
+import { isModerator, useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
+import type { CampusEvent } from '@/lib/types';
+
+type Filter = 'all' | 'campus' | 'going';
+
+// Everything happening at your school: dances and campus events, plus club, team and class events.
+export default function Events() {
+  const { profile } = useSession();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [events, setEvents] = useState<CampusEvent[] | null>(null);
+  const [goingIds, setGoingIds] = useState<Set<string>>(new Set());
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const [list, { data: mine }] = await Promise.all([
+        loadEvents({ upcoming: true, limit: 200 }),
+        supabase.from('event_rsvps').select('event_id').eq('user_id', profile!.id).eq('status', 'going'),
+      ]);
+      setEvents((list as CampusEvent[]).filter((e) => !e.canceled || new Date(e.starts_at) > new Date()));
+      setGoingIds(new Set((mine ?? []).map((r) => r.event_id as string)));
+      setError(null);
+    } catch (e) {
+      setError(friendlyError(e));
+      setEvents((c) => c ?? []);
+    }
+  }, [profile]);
+
+  useFocusEffect(useCallback(() => { load(); }, [load]));
+
+  const shown = (events ?? []).filter((e) => (filter === 'campus' ? !e.group_id : filter === 'going' ? goingIds.has(e.id) : true));
+  const rows = byDay(shown);
+
+  return (
+    <View style={styles.screen}>
+      <Stack.Screen
+        options={{
+          title: 'Events',
+          headerRight: isModerator(profile)
+            ? () => (
+                <Pressable accessibilityRole="button" accessibilityLabel="New campus event" onPress={() => router.push('/group/event')} style={{ height: 44, paddingHorizontal: space(2), flexDirection: 'row', alignItems: 'center', gap: space(1) }}>
+                  <Icon name={icons.plus} color={colors.primary} />
+                  <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 16 }}>New</Text>
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
+      <FlatList
+        data={rows}
+        keyExtractor={(r) => r.key}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
+        contentContainerStyle={{ paddingBottom: space(10) }}
+        ListHeaderComponent={
+          <View>
+            <View style={{ flexDirection: 'row', gap: space(2), paddingHorizontal: space(4), paddingTop: space(3) }}>
+              <Chip label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
+              <Chip label="Campus" selected={filter === 'campus'} onPress={() => setFilter('campus')} />
+              <Chip label="Going" selected={filter === 'going'} onPress={() => setFilter('going')} />
+            </View>
+            <ErrorText>{error}</ErrorText>
+          </View>
+        }
+        ListEmptyComponent={
+          events === null ? undefined : (
+            <Empty
+              title={filter === 'going' ? "You're not going to anything yet" : 'Nothing coming up'}
+              body={filter === 'going' ? 'Tap Going on an event and it shows up here.' : 'Clubs, teams and ambassadors post events here.'}
+            />
+          )
+        }
+        renderItem={({ item }) =>
+          item.type === 'day' ? <DateHeader iso={item.iso} /> : <EventRow event={item.item} />
+        }
+      />
+    </View>
+  );
+}
+
+// Day headers further than a week out also show the date.
+function DateHeader({ iso }: { iso: string }) {
+  const d = new Date(iso);
+  if (d.getTime() - Date.now() < 6 * 864e5) return <DayHeader iso={iso} />;
+  return (
+    <Text accessibilityRole="header" style={{ fontSize: 14, fontWeight: '700', color: colors.text, paddingHorizontal: space(4), paddingTop: space(5), paddingBottom: space(1) }}>
+      {d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}
+    </Text>
+  );
+}

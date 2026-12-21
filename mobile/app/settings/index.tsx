@@ -38,6 +38,8 @@ export default function Settings() {
         <Row label="Edit profile" onPress={() => router.push('/settings/edit-profile')} />
         <Row label="Awards and championships" onPress={() => router.push('/settings/honors')} />
         <Row label="Friend requests" onPress={() => router.push('/friends')} />
+        <Row label="Notifications" onPress={() => router.push('/settings/notifications')} />
+        <Row label="Your marketplace listings" onPress={() => router.push('/market')} />
         <Row label="Blocked people" onPress={() => router.push('/settings/blocked')} />
       </Section>
       <Section title="Display">

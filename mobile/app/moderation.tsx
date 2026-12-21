@@ -15,7 +15,7 @@ import { GROUP_SELECT } from '@/lib/groups';
 import type { Group } from '@/lib/types';
 
 type Item = {
-  target_type: 'post' | 'comment' | 'suggestion' | 'profile' | 'group' | 'honor' | 'story';
+  target_type: 'post' | 'comment' | 'suggestion' | 'profile' | 'group' | 'honor' | 'story' | 'message' | 'listing' | 'event';
   target_id: string;
   report_count: number;
   reasons: string[];
@@ -154,6 +154,8 @@ function Reports() {
     else if (it.target_type === 'profile') router.push(`/user/${it.target_id}`);
     else if (it.target_type === 'group') router.push(`/group/${it.target_id}`);
     else if (it.target_type === 'honor' && it.author_id) router.push(`/user/${it.author_id}`);
+    else if (it.target_type === 'listing') router.push(`/market/${it.target_id}`);
+    else if (it.target_type === 'event') router.push(`/event/${it.target_id}`);
   }
 
   return (
@@ -181,6 +183,7 @@ function Reports() {
               {item.hidden ? <Badge text="Hidden" color={colors.warning} /> : null}
             </View>
             {item.target_type === 'story' ? <StoryThumb id={item.target_id} /> : null}
+            {item.target_type === 'message' ? <MessageContext id={item.target_id} /> : null}
             <Text style={{ color: colors.text, lineHeight: 20 }} numberOfLines={5}>{item.preview || '(no text)'}</Text>
             <Text style={[styles.muted, { marginTop: space(2) }]}>
               {item.anonymous ? 'Anonymous author' : item.author_name || 'Student'} · {item.report_count} report{item.report_count > 1 ? 's' : ''} · last {timeAgo(item.last_reported)}
@@ -190,7 +193,7 @@ function Reports() {
               {item.target_type !== 'profile' && !item.hidden ? <Button title={item.target_type === 'honor' ? 'Remove' : 'Hide'} kind="danger" onPress={() => act(item, 'hide')} /> : null}
               <Button title="Dismiss" kind="secondary" onPress={() => act(item, 'dismiss')} />
               {item.author_id ? <Button title="Mute 7 days" kind="secondary" onPress={() => act(item, 'mute')} /> : null}
-              {item.target_type !== 'comment' && item.target_type !== 'story' ? <Button title="Open" kind="ghost" onPress={() => open(item)} /> : null}
+              {!['comment', 'story', 'message'].includes(item.target_type) ? <Button title="Open" kind="ghost" onPress={() => open(item)} /> : null}
             </View>
           </Card>
         )}
@@ -211,4 +214,33 @@ function StoryThumb({ id }: { id: string }) {
   const [url] = useSignedUrls('post-images', [path]);
   if (!url) return null;
   return <Image source={{ uri: url }} accessibilityLabel="Reported story photo" style={{ width: 120, height: 213, borderRadius: 10, marginBottom: space(2), backgroundColor: colors.surface }} contentFit="cover" />;
+}
+
+// A reported message, with up to 5 messages before and after it so the moderator can judge it in context.
+// Opening this is logged. Moderators can't read any other part of a chat.
+function MessageContext({ id }: { id: string }) {
+  const [rows, setRows] = useState<{ id: string; sender_name: string | null; body: string | null; has_media: boolean; created_at: string; is_reported: boolean }[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  async function show() {
+    const { data, error: e } = await supabase.rpc('mod_message_context', { p_message: id });
+    if (e) return setError(friendlyError(e));
+    setRows((data ?? []) as never);
+  }
+  if (!rows)
+    return (
+      <View style={{ marginBottom: space(2) }}>
+        <Button title="Show messages around it" kind="ghost" onPress={show} />
+        <Text style={[styles.muted, { fontSize: 12 }]}>Shows 5 messages before and after. Opening it is logged.</Text>
+        <ErrorText>{error}</ErrorText>
+      </View>
+    );
+  return (
+    <View style={{ gap: space(1), marginBottom: space(3), padding: space(3), borderRadius: 10, backgroundColor: colors.surface }}>
+      {rows.map((r) => (
+        <Text key={r.id} style={{ color: colors.text, fontWeight: r.is_reported ? '700' : '400', fontSize: 14 }}>
+          {r.sender_name ?? 'Student'}: {r.body ?? (r.has_media ? '[photo, video or file]' : '')}{r.is_reported ? '  (reported)' : ''}
+        </Text>
+      ))}
+    </View>
+  );
 }

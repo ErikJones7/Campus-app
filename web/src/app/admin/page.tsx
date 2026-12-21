@@ -251,7 +251,13 @@ function Reports() {
   const [items, setItems] = useState<QueueItem[]>([]);
   const [schools, setSchools] = useState<Record<string, string>>({});
   const [revealed, setRevealed] = useState<Record<string, string>>({});
+  const [context, setContext] = useState<Record<string, { id: string; sender_name: string | null; body: string | null; has_media: boolean; is_reported: boolean }[]>>({});
   const [error, setError] = useState<string | null>(null);
+  async function showContext(id: string) {
+    const { data, error } = await supabase.rpc("mod_message_context", { p_message: id });
+    if (error) return setError(error.message);
+    setContext((c) => ({ ...c, [id]: data ?? [] }));
+  }
   const load = useCallback(async () => {
     const [{ data, error }, { data: s }] = await Promise.all([supabase.rpc("mod_report_queue_named"), supabase.from("schools").select("id,name")]);
     if (error) setError(error.message);
@@ -286,6 +292,15 @@ function Reports() {
             {it.hidden ? " · hidden" : ""}
           </div>
           <div className="whitespace-pre-wrap">{it.preview || "(no text)"}</div>
+          {it.target_type === "message" && context[it.target_id] ? (
+            <div className="mt-2 rounded-lg bg-evergreen-soft p-3 text-sm grid gap-1">
+              {context[it.target_id].map((m) => (
+                <div key={m.id} className={m.is_reported ? "font-semibold" : ""}>
+                  {m.sender_name ?? "Student"}: {m.body ?? (m.has_media ? "[photo, video or file]" : "")}{m.is_reported ? "  (reported)" : ""}
+                </div>
+              ))}
+            </div>
+          ) : null}
           <div className="text-sm text-muted mt-1">
             By {it.anonymous ? (revealed[it.target_id] ?? "anonymous") : it.author_name ?? "unknown"}
             {it.details.length ? ` · "${it.details[0]}"` : ""}
@@ -295,6 +310,7 @@ function Reports() {
             <button className={secondary} onClick={() => call("mod_dismiss_target", { p_target_type: it.target_type, p_target_id: it.target_id })}>Dismiss</button>
             {it.author_id ? <button className={secondary} onClick={() => call("mod_mute", { p_user: it.author_id, p_days: 7 })}>Mute 7 days</button> : null}
             {it.author_id ? <button className={danger} onClick={() => { const r = window.prompt("Ban reason:"); if (r) call("owner_ban", { p_user: it.author_id, p_reason: r }); }}>Ban author</button> : null}
+            {it.target_type === "message" && !context[it.target_id] ? <button className={secondary} onClick={() => showContext(it.target_id)}>Show 5 messages before and after (logged)</button> : null}
             {it.anonymous && !revealed[it.target_id] ? <button className={secondary} onClick={() => reveal(it.target_id)}>Reveal author (logged)</button> : null}
           </div>
         </div>

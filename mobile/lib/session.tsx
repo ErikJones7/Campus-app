@@ -1,5 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { unregisterPush } from './push';
 import { supabase } from './supabase';
 import type { Profile, School } from './types';
 
@@ -63,6 +64,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [loadProfile]);
 
   const signOut = useCallback(async () => {
+    await unregisterPush().catch(() => {});
     await supabase.auth.signOut();
     setProfile(null);
     setSchool(null);

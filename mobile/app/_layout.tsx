@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { View } from 'react-native';
 import { LaunchSplash } from '@/components/LaunchSplash';
 import { warmUpPicker } from '@/lib/media';
+import { registerForPush, setUpPushHandling } from '@/lib/push';
 import { colors, fonts } from '@/constants/theme';
 import { AppearanceProvider } from '@/lib/appearance';
 import { SessionProvider, useSession } from '@/lib/session';
@@ -63,6 +64,15 @@ function AppStack() {
   const signedIn = !!session && !!profile;
   const ready = signedIn && profile!.onboarded && !profile!.banned_at;
 
+  // Push: open the right screen when a notification is tapped, and register this phone once signed in.
+  useEffect(() => {
+    if (!ready) return;
+    let stop: (() => void) | undefined;
+    setUpPushHandling().then((s) => (stop = s)).catch(() => {});
+    registerForPush(true).catch(() => {});
+    return () => stop?.();
+  }, [ready]);
+
   return (
     <Stack screenOptions={{ headerBackTitle: 'Back', headerTintColor: colors.primary, headerTitleStyle: { color: colors.text, fontFamily: fonts.text[600], fontSize: 17 }, headerStyle: { backgroundColor: colors.bg }, headerShadowVisible: false }}>
       <Stack.Protected guard={ready}>
@@ -91,6 +101,18 @@ function AppStack() {
         <Stack.Screen name="group/lead" options={{ presentation: 'modal', title: 'Leader request' }} />
         <Stack.Screen name="group/member-title" options={{ presentation: 'modal', title: 'Title' }} />
         <Stack.Screen name="game/edit" options={{ presentation: 'modal', title: 'Game' }} />
+        <Stack.Screen name="messages/index" options={{ title: 'Messages' }} />
+        <Stack.Screen name="messages/new" options={{ presentation: 'modal', title: 'New message' }} />
+        <Stack.Screen name="chat/[id]" options={{ title: '' }} />
+        <Stack.Screen name="chat/info" options={{ title: 'Chat details' }} />
+        <Stack.Screen name="market/index" options={{ title: 'Marketplace' }} />
+        <Stack.Screen name="market/[id]" options={{ title: '' }} />
+        <Stack.Screen name="market/sell" options={{ presentation: 'modal', title: 'Sell something' }} />
+        <Stack.Screen name="events/index" options={{ title: 'Events' }} />
+        <Stack.Screen name="event/[id]" options={{ title: '' }} />
+        <Stack.Screen name="event/scan" options={{ title: 'Scan tickets' }} />
+        <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />

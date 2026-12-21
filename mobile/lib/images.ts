@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 
-export type Bucket = 'avatars' | 'post-images' | 'post-videos' | 'post-files';
+export type Bucket = 'avatars' | 'post-images' | 'post-videos' | 'post-files' | 'chat-media';
 
 // Photos live under <school>/<user>/<file> so storage rules can check both.
 export async function uploadImage(bucket: Bucket, schoolId: string, userId: string, uri: string, mimeType?: string | null) {
@@ -27,6 +27,11 @@ function extFor(type: string) {
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
   };
   return map[type] ?? 'jpg';
+}
+
+// Chat photos, videos and files live under <chat>/<user>/<file>; only people in the chat can read them.
+export async function uploadChatMedia(chatId: string, userId: string, uri: string, mimeType?: string | null) {
+  return uploadImage('chat-media', chatId, userId, uri, mimeType);
 }
 
 // Same as uploadImage, for any bucket (videos, files).

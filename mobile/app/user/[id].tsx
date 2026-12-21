@@ -7,6 +7,7 @@ import { ActionSheet, Button, Confirm, Empty, Icon, icons, styles, type SheetAct
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { isModerator, useSession } from '@/lib/session';
+import { openDirectChat } from '@/lib/chat';
 import { supabase } from '@/lib/supabase';
 import type { FriendStatus, Profile } from '@/lib/types';
 
@@ -101,12 +102,27 @@ export default function UserProfile() {
         refreshKey={key}
         actions={
           status && status !== 'self' ? (
-            <Button
-              title={friendLabel}
-              kind={status === 'none' || status === 'incoming' ? 'primary' : 'secondary'}
-              onPress={friendAction}
-              style={{ minHeight: 36, paddingHorizontal: space(4), borderRadius: 999 }}
-            />
+            <View style={{ flexDirection: 'row', gap: space(2) }}>
+              <Button
+                title="Message"
+                kind="secondary"
+                onPress={async () => {
+                  try {
+                    const chat = await openDirectChat(id);
+                    router.push({ pathname: '/chat/[id]', params: { id: chat } });
+                  } catch (e) {
+                    setNote(friendlyError(e));
+                  }
+                }}
+                style={{ minHeight: 36, paddingHorizontal: space(4), borderRadius: 999 }}
+              />
+              <Button
+                title={friendLabel}
+                kind={status === 'none' || status === 'incoming' ? 'primary' : 'secondary'}
+                onPress={friendAction}
+                style={{ minHeight: 36, paddingHorizontal: space(4), borderRadius: 999 }}
+              />
+            </View>
           ) : null
         }
         notice={

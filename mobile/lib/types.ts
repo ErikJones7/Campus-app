@@ -4,6 +4,7 @@ export type Profile = {
   id: string;
   school_id: string;
   display_name: string;
+  read_receipts?: boolean;
   class_year: number | null;
   major: string | null;
   bio: string | null;
@@ -90,7 +91,7 @@ export type Suggestion = {
   author?: Pick<Profile, 'id' | 'display_name' | 'avatar_path'> | null;
 };
 
-export type ReportTarget = 'post' | 'comment' | 'suggestion' | 'profile' | 'group' | 'honor' | 'story';
+export type ReportTarget = 'post' | 'comment' | 'suggestion' | 'profile' | 'group' | 'honor' | 'story' | 'message' | 'listing' | 'event';
 
 export type GroupKind = 'class' | 'club' | 'team' | 'year';
 export type GroupRole = 'member' | 'manager' | 'leader';
@@ -194,19 +195,119 @@ export type StoryOwner = {
   latest: string;
 };
 
-export type ClubEventKind = 'event' | 'meeting' | 'match';
+export type ClubEventKind = 'event' | 'meeting' | 'match' | 'dance' | 'game' | 'social';
 
-export type ClubEvent = {
+export type ClubEvent = CampusEvent;
+
+// ---------- Phase 3 ----------
+export type ChatKind = 'direct' | 'group' | 'page';
+export type ChatSummary = {
+  chat_id: string;
+  kind: ChatKind;
+  title: string | null;
+  group_id: string | null;
+  group_name: string | null;
+  group_avatar: string | null;
+  other_id: string | null;
+  other_name: string | null;
+  other_handle: string | null;
+  other_avatar: string | null;
+  member_count: number;
+  last_message_at: string;
+  last_body: string | null;
+  last_sender: string | null;
+  last_kind: 'text' | 'photo' | 'video' | 'file' | 'unsent' | null;
+  unread: number;
+  muted: boolean;
+};
+export type Message = {
+  id: string;
+  chat_id: string;
+  sender_id: string | null;
+  body: string | null;
+  image_paths: string[];
+  video_path: string | null;
+  video_poster_path: string | null;
+  file_path: string | null;
+  file_name: string | null;
+  file_size: number | null;
+  listing_id: string | null;
+  created_at: string;
+  // Local only: still sending, or failed.
+  pending?: 'sending' | 'failed';
+};
+export type ChatMember = {
+  chat_id: string;
+  user_id: string;
+  role: 'admin' | 'member';
+  status: 'active' | 'request' | 'left';
+  last_read_at: string;
+  seen_at: string | null;
+  muted: boolean;
+  profile?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'handle'> | null;
+};
+
+export type ListingCategory = 'textbooks' | 'furniture' | 'tickets' | 'electronics' | 'clothing' | 'housing' | 'other';
+export type ListingCondition = 'new' | 'like_new' | 'good' | 'fair';
+export type Listing = {
   id: string;
   school_id: string;
-  group_id: string;
-  kind: ClubEventKind;
+  seller_id: string;
+  title: string;
+  description: string;
+  category: ListingCategory;
+  price_cents: number | null;
+  condition: ListingCondition | null;
+  pickup: string | null;
+  class_group_id: string | null;
+  image_paths: string[];
+  status: 'active' | 'sold' | 'removed';
+  expires_at: string;
+  created_at: string;
+  seller?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'handle' | 'class_year'> | null;
+  class_group?: Pick<Group, 'id' | 'name' | 'code'> | null;
+};
+
+export type EventKind = 'event' | 'meeting' | 'match' | 'dance' | 'game' | 'social';
+export type CampusEvent = {
+  id: string;
+  school_id: string;
+  group_id: string | null;
+  kind: EventKind;
   title: string;
   starts_at: string;
   ends_at: string | null;
   location: string | null;
   notes: string | null;
+  description: string | null;
+  cover_path: string | null;
+  capacity: number | null;
+  ticketed: boolean;
+  going_count: number;
+  interested_count: number;
   canceled: boolean;
+  created_by: string | null;
   updated_at: string;
   group?: Pick<Group, 'id' | 'name' | 'avatar_path' | 'kind' | 'code'> | null;
+};
+export type Rsvp = 'going' | 'interested' | null;
+export type Ticket = { id: string; event_id: string; code: string; status: 'valid' | 'used' | 'canceled'; checked_in_at: string | null };
+
+export type NotificationKind = 'friend_request' | 'friend_accept' | 'reply' | 'like' | 'mention' | 'message' | 'event_reminder' | 'page_post' | 'score';
+export type AppNotification = {
+  id: string;
+  kind: NotificationKind;
+  actor_id: string | null;
+  post_id: string | null;
+  chat_id: string | null;
+  event_id: string | null;
+  group_id: string | null;
+  game_id: string | null;
+  count: number;
+  created_at: string;
+  read_at: string | null;
+  actor?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'handle'> | null;
+  group?: Pick<Group, 'id' | 'name' | 'avatar_path' | 'kind'> | null;
+  event?: Pick<CampusEvent, 'id' | 'title' | 'starts_at' | 'location'> | null;
+  game?: Pick<Game, 'id' | 'opponent' | 'status' | 'our_score' | 'their_score'> | null;
 };

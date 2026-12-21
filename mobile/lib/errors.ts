@@ -28,6 +28,17 @@ export function friendlyError(err: unknown): string {
   if (msg.includes('not_in_class')) return 'Only students in this class year can be named.';
   if (msg.includes('not_a_club')) return 'Schedules are for club pages. Teams add games instead.';
   if (msg.includes('handle_unavailable')) return 'Couldn\'t make a handle from that name. Pick one yourself.';
+  if (msg.includes('accept_request_first')) return 'Accept the message request to reply.';
+  if (msg.includes('cannot_message')) return 'You can\'t message this person.';
+  if (msg.includes('empty_message')) return 'Type a message or add a photo first.';
+  if (msg.includes('slow_down')) return 'You\'re sending messages too fast. Wait a moment.';
+  if (msg.includes('file_too_big')) return 'Files can be up to 10 MB.';
+  if (msg.includes('bad_member_count')) return 'Pick at least one person, and no more than 49.';
+  if (msg.includes('chat_full')) return 'Group chats can have up to 50 people.';
+  if (msg.includes('too_many_listings_today')) return 'You can post up to 15 listings a day.';
+  if (msg.includes('event_full')) return 'This event is full.';
+  if (msg.includes('event_over')) return 'This event has already happened or was canceled.';
+  if (msg.includes('bad_media_path')) return 'That file couldn\'t be used. Add it again.';
   if (msg.includes('wrong_school') || msg.includes('not_found')) return 'That content isn\'t available.';
   if (msg.includes('not_allowed')) return 'You don\'t have permission to do that.';
   if (msg.includes('signup_rejected')) return 'That email can\'t be used to join.';
