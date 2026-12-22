@@ -7,7 +7,7 @@ declare uid uuid;
 begin
   perform set_config('role', 'postgres', true);
   select id into uid from auth.users where email = p_email;
-  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   perform set_config('role', 'authenticated', true);
 end $f$;
 create or replace function pg_temp.ok(p_test text, p_pass boolean) returns void language sql as $f$

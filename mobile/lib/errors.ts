@@ -24,7 +24,7 @@ export function friendlyError(err: unknown): string {
   if (msg.includes('bad_image')) return 'That image couldn\'t be used. Upload it again.';
   if (msg.includes('profiles_handle_per_school') || (msg.includes('duplicate') && msg.includes('handle'))) return 'That @handle is taken. Try another.';
   if (msg.includes('profiles_handle_check')) return 'Handles use 3 to 20 lowercase letters, numbers or underscores.';
-  if (msg.includes('rate_limited')) return 'You\'ve hit today\'s limit for that. Try again tomorrow.';
+  if (msg.includes('rate_limited')) return 'You\'re doing that a lot. Take a short break and try again.';
   if (msg.includes('not_in_class')) return 'Only students in this class year can be named.';
   if (msg.includes('not_a_club')) return 'Schedules are for club pages. Teams add games instead.';
   if (msg.includes('handle_unavailable')) return 'Couldn\'t make a handle from that name. Pick one yourself.';

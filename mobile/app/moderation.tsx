@@ -38,6 +38,18 @@ type LeaderReq = { id: string; group_id: string; group_name: string; group_kind:
 
 export default function Moderation() {
   const [seg, setSeg] = useState<Seg>('reports');
+  const { mfaVerified } = useSession();
+  if (!mfaVerified) {
+    return (
+      <View style={[styles.screen, { padding: space(5), gap: space(4) }]}>
+        <Text style={{ fontSize: 18, fontWeight: '600', color: colors.text }}>Turn on two-step sign-in first</Text>
+        <Text style={{ fontSize: 15, color: colors.muted }}>
+          Moderation tools can see reports and hide content, so they only work after you sign in with an authenticator code.
+        </Text>
+        <Button title="Set up two-step sign-in" onPress={() => router.push('/settings/two-step')} />
+      </View>
+    );
+  }
   return (
     <View style={[styles.screen, { paddingTop: space(3) }]}>
       <Segmented<Seg> options={[{ key: 'reports', label: 'Reports' }, { key: 'pages', label: 'New pages' }, { key: 'leaders', label: 'Leaders' }]} value={seg} onChange={setSeg} />

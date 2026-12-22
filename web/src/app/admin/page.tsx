@@ -44,7 +44,77 @@ export default function AdminPage() {
         <button className={`${secondary} mt-4`} onClick={() => supabase.auth.signOut()}>Sign out</button>
       </div>
     );
-  return <Dashboard email={session.user.email ?? ""} />;
+  return <TwoStepGate><Dashboard email={session.user.email ?? ""} /></TwoStepGate>;
+}
+
+// The owner must pass two-step sign-in (authenticator code) before the dashboard loads.
+// The database enforces the same rule: owner tools refuse sessions without it.
+function TwoStepGate({ children }: { children: React.ReactNode }) {
+  const [state, setState] = useState<"loading" | "verify" | "setup" | "ok">("loading");
+  const [factorId, setFactorId] = useState<string | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
+  const [secret, setSecret] = useState<string | null>(null);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const check = useCallback(async () => {
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.currentLevel === "aal2") { setState("ok"); return; }
+    const { data: f } = await supabase.auth.mfa.listFactors();
+    const verified = f?.totp.find((x) => x.status === "verified");
+    if (verified) { setFactorId(verified.id); setState("verify"); return; }
+    for (const x of f?.all ?? []) if (x.status === "unverified") await supabase.auth.mfa.unenroll({ factorId: x.id });
+    const { data: en, error: e } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: "Owner authenticator" });
+    if (e) { setError(e.message); setState("setup"); return; }
+    setFactorId(en.id); setQr(en.totp.qr_code); setSecret(en.totp.secret); setState("setup");
+  }, []);
+  useEffect(() => { check(); }, [check]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!factorId) return;
+    setBusy(true); setError(null);
+    const { error: err } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: code.trim() });
+    setBusy(false);
+    if (err) { setError("That code didn't work. Check the time on your phone and try the newest code."); return; }
+    setCode(""); setState("ok");
+  }
+
+  if (state === "ok") return <>{children}</>;
+  if (state === "loading") return <p className="p-10 text-muted" aria-live="polite">Loading…</p>;
+  return (
+    <form onSubmit={submit} className="mx-auto max-w-sm px-5 py-20 flex flex-col gap-3">
+      <h1 className="text-[28px] font-bold mb-2">{state === "setup" ? "Set up two-step sign-in" : "Enter your code"}</h1>
+      {state === "setup" ? (
+        <>
+          <p className="text-[15px] text-muted">The admin site needs an authenticator app. Scan this with Google Authenticator, Microsoft Authenticator, 1Password or similar, then enter the 6-digit code it shows.</p>
+          {qr ? <img src={qr} alt="Authenticator setup QR code" width={200} height={200} className="self-center bg-white p-2 rounded-xl border border-line" /> : null}
+          {secret ? <p className="text-[13px] text-muted break-all">Or type this key: <span className="font-mono text-ink">{secret}</span></p> : null}
+        </>
+      ) : (
+        <p className="text-[15px] text-muted">Open your authenticator app and enter the 6-digit code for {APP_NAME}.</p>
+      )}
+      <label className="flex flex-col gap-1 text-[13px] font-medium text-muted">6-digit code
+        <input className={`${input} text-center tracking-[0.4em] text-[22px]`} inputMode="numeric" autoComplete="one-time-code" name="code" value={code} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))} required autoFocus />
+      </label>
+      {error ? <p role="alert" className="text-danger text-sm">{error}</p> : null}
+      <button className={`${primary} mt-2`} type="submit" disabled={busy || code.length !== 6}>{busy ? "Checking…" : "Continue"}</button>
+      <button className={secondary} type="button" onClick={() => supabase.auth.signOut()}>Sign out</button>
+    </form>
+  );
+}
+
+// Signs the owner out after 30 minutes without any activity on the admin site.
+function useIdleSignOut(minutes = 30) {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const reset = () => { clearTimeout(timer); timer = setTimeout(() => supabase.auth.signOut(), minutes * 60_000); };
+    const events = ["mousemove", "keydown", "click", "scroll", "touchstart"];
+    events.forEach((ev) => window.addEventListener(ev, reset, { passive: true }));
+    reset();
+    return () => { clearTimeout(timer); events.forEach((ev) => window.removeEventListener(ev, reset)); };
+  }, [minutes]);
 }
 
 function SignIn() {
@@ -70,6 +140,7 @@ function SignIn() {
 type Tab = "schools" | "reports" | "pages" | "services" | "filter" | "audit";
 
 function Dashboard({ email }: { email: string }) {
+  useIdleSignOut(30);
   const [tab, setTabState] = useState<Tab>("schools");
   // Keep the open tab in the address so it survives a refresh and can be bookmarked.
   useEffect(() => {

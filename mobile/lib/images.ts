@@ -5,6 +5,11 @@ export type Bucket = 'avatars' | 'post-images' | 'post-videos' | 'post-files' | 
 
 // Photos live under <school>/<user>/<file> so storage rules can check both.
 export async function uploadImage(bucket: Bucket, schoolId: string, userId: string, uri: string, mimeType?: string | null) {
+  // Re-save every still photo before upload. This drops hidden metadata such as GPS location.
+  if (mimeType && /^image\/(jpeg|jpg|png|heic|heif|webp)$/i.test(mimeType)) {
+    uri = await stripPhotoMetadata(uri);
+    mimeType = 'image/jpeg';
+  }
   const res = await fetch(uri);
   const body = await res.arrayBuffer();
   const type = mimeType || res.headers.get('content-type') || 'image/jpeg';
@@ -13,6 +18,12 @@ export async function uploadImage(bucket: Bucket, schoolId: string, userId: stri
   const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType: type, upsert: false });
   if (error) throw error;
   return path;
+}
+
+async function stripPhotoMetadata(uri: string) {
+  const { ImageManipulator, SaveFormat } = await import('expo-image-manipulator');
+  const out = await (await ImageManipulator.manipulate(uri).renderAsync()).saveAsync({ compress: 0.85, format: SaveFormat.JPEG });
+  return out.uri;
 }
 
 function extFor(type: string) {

@@ -1,0 +1,7 @@
+# The .env files hold only the Supabase URL and publishable key, which ship inside the app by design.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Publishable client config"
+paths = ['''mobile/\.env$''', '''web/\.env$''', '''(^|/)\.next/''', '''(^|/)node_modules/''', '''mobile/dist/''']

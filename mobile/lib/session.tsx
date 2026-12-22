@@ -11,6 +11,11 @@ type SessionState = {
   school: School | null;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** Two-step sign-in: true when this account has an authenticator set up but this session hasn't entered a code yet. */
+  needsCode: boolean;
+  /** True when this session has passed two-step sign-in. */
+  mfaVerified: boolean;
+  refreshMfa: () => Promise<void>;
 };
 
 const Ctx = createContext<SessionState | null>(null);
@@ -20,6 +25,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [school, setSchool] = useState<School | null>(null);
+  const [needsCode, setNeedsCode] = useState(false);
+  const [mfaVerified, setMfaVerified] = useState(false);
+
+  const refreshMfa = useCallback(async () => {
+    const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    setNeedsCode(data?.currentLevel === 'aal1' && data?.nextLevel === 'aal2');
+    setMfaVerified(data?.currentLevel === 'aal2');
+  }, []);
 
   const loadProfile = useCallback(async (s: Session | null) => {
     if (!s) {
@@ -44,19 +57,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
       setSession(data.session);
+      if (data.session) await refreshMfa().catch(() => {});
       await loadProfile(data.session);
       setLoading(false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s);
       // Defer the query so it doesn't run inside the auth callback.
-      setTimeout(() => loadProfile(s), 0);
+      setTimeout(() => {
+        loadProfile(s);
+        if (s) refreshMfa().catch(() => {});
+        else { setNeedsCode(false); setMfaVerified(false); }
+      }, 0);
     });
     return () => {
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [loadProfile]);
+  }, [loadProfile, refreshMfa]);
 
   const refreshProfile = useCallback(async () => {
     const { data } = await supabase.auth.getSession();
@@ -71,7 +89,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Ctx.Provider value={{ loading, session, profile, school, refreshProfile, signOut }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ loading, session, profile, school, refreshProfile, signOut, needsCode, mfaVerified, refreshMfa }}>{children}</Ctx.Provider>
   );
 }
 

@@ -8,7 +8,7 @@ declare uid uuid;
 begin
   perform set_config('role', 'postgres', true);
   select id into uid from auth.users where email = p_email;
-  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   perform set_config('role', 'authenticated', true);
 end $f$;
 create or replace function pg_temp.ok(p_test text, p_pass boolean) returns void language sql as $f$
@@ -46,6 +46,10 @@ begin
     update public.profiles set handle = (select handle from public.profiles where id = sam) where id = jordan;
     perform pg_temp.ok('taken handle refused', false);
   exception when others then perform pg_temp.ok('taken handle refused', true); end;
+  begin
+    update public.profiles set handle = 'big_f4gg0t' where id = jordan;
+    perform pg_temp.ok('slur handle refused', false);
+  exception when others then perform pg_temp.ok('slur handle refused', true); end;
 
   -- Friend requests stay inside the school
   perform pg_temp.as_user('jordan@demo.example.edu');
@@ -144,5 +148,5 @@ begin
     perform pg_temp.ok('blocked people cannot send requests', false);
   exception when others then perform pg_temp.ok('blocked people cannot send requests', true); end;
 end $$;
-select * from t_results;
+select test, outcome from t_results where outcome <> 'ok' union all select 'total ok', count(*)::text from t_results where outcome = 'ok';
 rollback;

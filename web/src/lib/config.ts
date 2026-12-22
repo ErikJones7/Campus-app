@@ -2,4 +2,4 @@
 export const APP_NAME = "Campus";
 export const SUPPORT_EMAIL = "support@example.com";
 export const OPERATOR = "[Owner name or company]";
-export const LAST_UPDATED = "December 20, 2026";
+export const LAST_UPDATED = "December 22, 2026";

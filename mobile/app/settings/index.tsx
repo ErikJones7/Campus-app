@@ -7,7 +7,10 @@ import { styles } from '@/components/ui';
 import { APP_NAME, PRIVACY_URL, TERMS_URL } from '@/constants/config';
 import { colors, space } from '@/constants/theme';
 import { useAppearance } from '@/lib/appearance';
-import { useSession } from '@/lib/session';
+import { useState } from 'react';
+import { downloadMyData } from '@/lib/exportData';
+import { friendlyError } from '@/lib/errors';
+import { isModerator, useSession } from '@/lib/session';
 
 function Row({ label, value, onPress, danger }: { label: string; value?: string; onPress: () => void; danger?: boolean }) {
   return (
@@ -30,8 +33,18 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export const APPEARANCE_LABEL = { system: 'Match my phone', light: 'Light', dark: 'Dark' } as const;
 
 export default function Settings() {
-  const { session, school, signOut } = useSession();
+  const { session, school, signOut, profile, mfaVerified } = useSession();
   const { appearance } = useAppearance();
+  const [exporting, setExporting] = useState<string | null>(null);
+  async function exportData() {
+    setExporting('Preparing…');
+    try {
+      await downloadMyData();
+      setExporting(null);
+    } catch (e) {
+      setExporting(friendlyError(e));
+    }
+  }
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: space(16) }}>
       <Section title="Account">
@@ -41,6 +54,11 @@ export default function Settings() {
         <Row label="Notifications" onPress={() => router.push('/settings/notifications')} />
         <Row label="Your marketplace listings" onPress={() => router.push('/market')} />
         <Row label="Blocked people" onPress={() => router.push('/settings/blocked')} />
+      </Section>
+      <Section title="Security and privacy">
+        <Row label="Two-step sign-in" value={mfaVerified ? 'On' : isModerator(profile) ? 'Required' : 'Off'} onPress={() => router.push('/settings/two-step')} />
+        <Row label="Signed-in devices" onPress={() => router.push('/settings/devices')} />
+        <Row label="Download my data" value={exporting ?? undefined} onPress={exportData} />
       </Section>
       <Section title="Display">
         <Row label="Appearance" value={APPEARANCE_LABEL[appearance]} onPress={() => router.push('/settings/appearance')} />

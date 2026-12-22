@@ -60,9 +60,9 @@ function RootStack() {
 }
 
 function AppStack() {
-  const { session, profile } = useSession();
+  const { session, profile, needsCode } = useSession();
   const signedIn = !!session && !!profile;
-  const ready = signedIn && profile!.onboarded && !profile!.banned_at;
+  const ready = signedIn && profile!.onboarded && !profile!.banned_at && !needsCode;
 
   // Push: open the right screen when a notification is tapped, and register this phone once signed in.
   useEffect(() => {
@@ -113,11 +113,16 @@ function AppStack() {
         <Stack.Screen name="event/scan" options={{ title: 'Scan tickets' }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
         <Stack.Screen name="settings/notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="settings/two-step" options={{ title: 'Two-step sign-in' }} />
+        <Stack.Screen name="settings/devices" options={{ title: 'Signed-in devices' }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && needsCode}>
+        <Stack.Screen name="mfa-verify" options={{ title: 'Enter your code', headerBackVisible: false }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && !ready}>
+      <Stack.Protected guard={signedIn && !ready && !needsCode}>
         <Stack.Screen name="onboarding" options={{ title: 'Set up your profile', headerBackVisible: false }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn}>
