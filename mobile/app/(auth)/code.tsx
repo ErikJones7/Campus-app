@@ -22,7 +22,11 @@ export default function CodeScreen() {
     setBusy(true);
     const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
     setBusy(false);
-    if (error) return setError(friendlyError(error));
+    if (error) {
+      // An email code was sent very recently: the earlier code still works, so don't show this as a failure.
+      if (/rate limit|over_email_send_rate_limit|security purposes/i.test(error.message)) { setSent(true); setCooldown(60); return; }
+      return setError(friendlyError(error));
+    }
     setSent(true);
     setCooldown(60);
   }
@@ -45,7 +49,7 @@ export default function CodeScreen() {
       ? await supabase.auth.signInWithPassword({ email, password })
       : await supabase.auth.verifyOtp({ email, token: code.trim(), type: 'email' });
     setBusy(false);
-    if (error) setError(usePassword ? 'Wrong email or password.' : friendlyError(error));
+    if (error) setError(usePassword ? 'Wrong email or password.' : 'That email code is wrong or has expired. Use the newest code from your email. If you use an authenticator app, you\'ll enter that code on the next screen.');
     // On success the session changes and the app moves on by itself.
   }
 
@@ -55,7 +59,7 @@ export default function CodeScreen() {
       <Text style={[styles.body, { color: colors.muted, marginTop: space(2), marginBottom: space(8) }]}>
         {usePassword
           ? `Signing in as ${email}.`
-          : `We sent a 6-digit code to ${email}${school ? ` to confirm you're at ${school}` : ''}. It expires in 1 hour.`}
+          : `We sent a 6-digit code to ${email}${school ? ` to confirm you're at ${school}` : ''}. It expires in 1 hour. This is the code from your email, not your authenticator app.`}
       </Text>
       {usePassword ? (
         <Field label="Password" secureTextEntry value={password} onChangeText={setPassword} onSubmitEditing={verify} autoCapitalize="none" />
