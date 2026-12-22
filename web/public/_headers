@@ -1,0 +1,13 @@
+# Security headers for the admin and legal site (used by Netlify and Cloudflare Pages).
+# vercel.json holds the same headers for Vercel.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://omwivitdtpuyhcesvmkh.supabase.co; font-src 'self' data:; connect-src 'self' https://omwivitdtpuyhcesvmkh.supabase.co wss://omwivitdtpuyhcesvmkh.supabase.co; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'; upgrade-insecure-requests
+  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+/admin/*
+  Cache-Control: no-store
+  X-Robots-Tag: noindex, nofollow

@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold } from '@expo-google-fonts/figtree';
@@ -64,6 +64,14 @@ function AppStack() {
   const signedIn = !!session && !!profile;
   const ready = signedIn && profile!.onboarded && !profile!.banned_at && !needsCode;
 
+  // Keep people on the right screen when their sign-in state changes.
+  const segments = useSegments();
+  useEffect(() => {
+    const here = segments[0] as string | undefined;
+    if (signedIn && needsCode && here !== 'mfa-verify') router.replace('/mfa-verify');
+    else if (ready && (here === 'mfa-verify' || here === '(auth)' || here === 'onboarding')) router.replace('/');
+  }, [signedIn, needsCode, ready, segments]);
+
   // Push: open the right screen when a notification is tapped, and register this phone once signed in.
   useEffect(() => {
     if (!ready) return;
@@ -125,7 +133,7 @@ function AppStack() {
       <Stack.Protected guard={signedIn && !ready && !needsCode}>
         <Stack.Screen name="onboarding" options={{ title: 'Set up your profile', headerBackVisible: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn}>
+      <Stack.Protected guard={signedIn && !needsCode}>
         <Stack.Screen name="crop" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
       </Stack.Protected>
       <Stack.Screen name="contact" options={{ title: 'Contact us' }} />

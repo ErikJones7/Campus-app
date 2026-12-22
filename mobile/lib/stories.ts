@@ -23,7 +23,7 @@ export async function loadStoryRail(scope: StoryScope, meId?: string): Promise<S
     if (!o) {
       o = {
         key,
-        name: s.group ? (s.group.kind === 'year' ? s.group.name : s.group.name) : s.author?.display_name ?? 'Student',
+        name: s.group ? s.group.name : s.author?.display_name ?? 'Student',
         avatar_path: s.group ? s.group.avatar_path : s.author?.avatar_path ?? null,
         group: s.group ?? null,
         author: s.group ? null : s.author ?? null,

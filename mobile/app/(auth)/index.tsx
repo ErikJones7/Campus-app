@@ -23,7 +23,7 @@ export default function EmailScreen() {
     try {
       const { data, error } = await supabase.rpc('check_signup_email', { p_email: clean });
       if (error) throw error;
-      const res = data as { ok: boolean; reason?: string; school?: string; student_domain?: string; existing?: boolean };
+      const res = data as { ok: boolean; reason?: string; school?: string; student_domain?: string };
       if (!res.ok) {
         if (res.reason === 'unknown_school' || res.reason === 'not_live') {
           router.push({ pathname: '/(auth)/waitlist', params: { email: clean, school: res.school ?? '' } });
@@ -33,7 +33,7 @@ export default function EmailScreen() {
         if (res.reason === 'banned') return setError('This email can\'t be used to join.');
         return setError('That doesn\'t look like a valid email address.');
       }
-      router.push({ pathname: '/(auth)/code', params: { email: clean, school: res.school ?? '', existing: res.existing ? '1' : '0' } });
+      router.push({ pathname: '/(auth)/code', params: { email: clean, school: res.school ?? '' } });
     } catch (e) {
       setError(friendlyError(e));
     } finally {

@@ -11,8 +11,9 @@ export type Profile = {
   avatar_path: string | null;
   role: Role;
   onboarded: boolean;
-  muted_until: string | null;
-  banned_at: string | null;
+  muted_until?: string | null;
+  banned_at?: string | null;
+  terms_accepted_at?: string | null;
   created_at: string;
   banner_path: string | null;
   accent: string;
@@ -22,6 +23,10 @@ export type Profile = {
   honors_visibility: 'school' | 'year';
   handle: string | null;
 };
+
+/** Profile columns any student can read. Ban, mute and terms fields come from my_account_status / mod_user_status. */
+export const PROFILE_COLUMNS =
+  'id,school_id,display_name,class_year,major,bio,avatar_path,role,onboarded,created_at,banner_path,accent,hometown,pronouns,pinned_post_id,honors_visibility,handle';
 
 export type School = {
   id: string;

@@ -135,6 +135,27 @@ begin
   perform pg_temp.ok('the export has your posts', jsonb_array_length(j->'posts') > 0);
   perform pg_temp.ok('the export only has your own posts', not exists (select 1 from jsonb_array_elements(j->'posts') e where (e->>'author_id')::uuid <> jordan));
 
+  -- Private profile columns (found by the live API test)
+  perform pg_temp.as_user('sam@demo.example.edu', 'aal2');
+  s := pg_temp.fails('select banned_at from public.profiles limit 1');
+  perform pg_temp.ok('students cannot read ban status', s like 'permission denied%');
+  s := pg_temp.fails('select muted_until from public.profiles limit 1');
+  perform pg_temp.ok('students cannot read mute status', s like 'permission denied%');
+  s := pg_temp.fails('select id, display_name, handle from public.profiles limit 1');
+  perform pg_temp.ok('students can still read public profile fields', s is null);
+  s := pg_temp.fails('update public.profiles set read_receipts = true where id = auth.uid()');
+  perform pg_temp.ok('students can still change their own settings', s is null);
+  select count(*) into n from public.my_account_status();
+  perform pg_temp.ok('students can read their own account status', n = 1);
+  s := pg_temp.fails(format('select * from public.mod_user_status(%L)', jordan));
+  perform pg_temp.ok('students cannot read another student''s mod status', s like '%not_allowed%');
+  perform pg_temp.as_user('alex@demo.example.edu', 'aal2');
+  s := pg_temp.fails(format('select * from public.mod_user_status(%L)', jordan));
+  perform pg_temp.ok('ambassadors with two-step can read mod status', s is null);
+  -- Sign-up check no longer reveals existing accounts
+  perform pg_temp.as_anon();
+  perform pg_temp.ok('sign-up check does not reveal existing accounts', not (public.check_signup_email('jordan@demo.example.edu') ? 'existing'));
+
   -- Cleanup job runs cleanly
   perform set_config('role', 'postgres', true);
   s := pg_temp.fails('select public.run_cleanup()');

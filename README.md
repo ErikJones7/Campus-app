@@ -77,6 +77,17 @@ Plan: https://claude.ai/artifact/YKWfqTt85gY2ehHEp8pUA2
 - Storage buckets: `avatars`, `post-images`, `post-videos` (50 MB, mp4/mov/webm), `post-files` (10 MB). The free Supabase plan has 1 GB total.
 - Security checks: `supabase/tests/media_checks.sql` (36), plus the earlier files.
 
+## Phase 4: security overhaul
+
+- **Two-step sign-in** (authenticator app codes) for the owner and ambassadors. Every moderator and owner database function requires it, in the app and on the admin site. Students can turn it on in Settings.
+- **Signed-in devices** in Settings, with sign out of one device or all others. The admin site signs out after 30 minutes idle.
+- **Abuse limits** on every kind of post, message and request, and a stronger keyword filter that catches misspellings, symbols and spacing tricks, including in @handles.
+- **Lockdown:** signed-out visitors can only check a sign-up email and join the waitlist. Ban, mute and terms fields are hidden from other students. Photo location data is removed on upload.
+- **Privacy:** Download my data in Settings; a daily cleanup job removes expired stories and old logs; privacy policy updated.
+- **Admin site security headers** in `web/public/_headers` (Netlify or Cloudflare Pages) and `web/vercel.json` (Vercel).
+- **Testing:** `docs/security/threat-model.md` and `docs/security/asvs-masvs-checklist.md` (OWASP ASVS 5.0 Level 2 and MASVS). SQL suites in `supabase/tests/`, plus live attack scripts `live_api_attacks.mjs` and `live_two_step_attacks.mjs` (run with Node; they read test passwords from the private test-accounts file, never from git).
+- **Saved for launch:** all encryption (end-to-end DMs and their files, session token in the phone keychain, encrypted sensitive columns and backups) and an optional outside penetration test (listed on the Services tab).
+
 ## Agent skills
 
 `skills-lock.json` pins Taste Skill, Vercel's web-design-guidelines, and the Strix security-testing skills. Restore them with `npx skills install`. They are not applied to the app yet.
@@ -101,6 +112,7 @@ npm run dev             # http://localhost:3000/admin
 1. **Authentication > Emails > Templates > Magic Link**: include the code so students can type it, e.g. `Your code is {{ .Token }}`.
 2. **Authentication > Emails > SMTP Settings**: connect a sending service (for example Resend). Supabase's built-in email only sends to your own team and is heavily rate-limited.
 3. **Authentication > Providers > Email**: keep "Confirm email" on.
+4. **Authentication > Providers > Email > Password security**: turn on leaked password protection and set the minimum password length to 12.
 
 ## Placeholders still to decide
 

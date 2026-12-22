@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { unregisterPush } from './push';
 import { supabase } from './supabase';
-import type { Profile, School } from './types';
+import { PROFILE_COLUMNS, type Profile, type School } from './types';
 
 type SessionState = {
   loading: boolean;
@@ -40,8 +40,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSchool(null);
       return;
     }
-    const { data: p } = await supabase.from('profiles').select('*').eq('id', s.user.id).maybeSingle();
-    setProfile((p as Profile) ?? null);
+    const [{ data: p }, { data: st }] = await Promise.all([
+      supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', s.user.id).maybeSingle(),
+      supabase.rpc('my_account_status'),
+    ]);
+    const priv = (Array.isArray(st) ? st[0] : st) ?? {};
+    setProfile(p ? ({ ...(p as object), ...priv } as Profile) : null);
     if (p) {
       const { data: sc } = await supabase
         .from('schools')
@@ -62,12 +66,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
-      // Defer the query so it doesn't run inside the auth callback.
-      setTimeout(() => {
-        loadProfile(s);
-        if (s) refreshMfa().catch(() => {});
+      // Deferred so the queries don't run inside the auth callback. Two-step status and the profile
+      // load first, then the session switches, so the app moves straight from sign-in to the right
+      // screen (code screen, onboarding or Home) without showing the app for a moment.
+      setTimeout(async () => {
+        if (s) await refreshMfa().catch(() => {});
         else { setNeedsCode(false); setMfaVerified(false); }
+        await loadProfile(s).catch(() => {});
+        setSession(s);
       }, 0);
     });
     return () => {

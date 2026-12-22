@@ -9,7 +9,7 @@ import { friendlyError } from '@/lib/errors';
 import { isModerator, useSession } from '@/lib/session';
 import { openDirectChat } from '@/lib/chat';
 import { supabase } from '@/lib/supabase';
-import type { FriendStatus, Profile } from '@/lib/types';
+import { PROFILE_COLUMNS, type FriendStatus, type Profile } from '@/lib/types';
 
 export default function UserProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -24,9 +24,16 @@ export default function UserProfile() {
   const [key, setKey] = useState(0);
 
   async function load() {
-    const { data } = await supabase.from('profiles').select('*').eq('id', id).maybeSingle();
+    const { data } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', id).maybeSingle();
     if (!data) setMissing(true);
-    else setP(data as Profile);
+    else {
+      let extra = {};
+      if (isModerator(me)) {
+        const { data: st } = await supabase.rpc('mod_user_status', { p_user: id });
+        extra = (Array.isArray(st) ? st[0] : st) ?? {};
+      }
+      setP({ ...(data as object), ...extra } as Profile);
+    }
     const { data: soc } = await supabase.rpc('profile_social', { p_user: id });
     setStatus((soc as { status: FriendStatus } | null)?.status ?? null);
     setKey((k) => k + 1);

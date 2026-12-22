@@ -82,7 +82,7 @@ function describe(n: AppNotification): { text: string; bold: string; target: () 
     case 'friend_request': return { bold: who, text: ' sent you a friend request', target: toUser };
     case 'friend_accept': return { bold: who, text: ' accepted your friend request', target: toUser };
     case 'reply': return { bold: who + others, text: ' replied to your post', target: toPost };
-    case 'like': return { bold: who + others, text: n.count > 1 ? ' liked your post' : ' liked your post', target: toPost };
+    case 'like': return { bold: who + others, text: ' liked your post', target: toPost };
     case 'mention': return { bold: who, text: ' mentioned you', target: toPost };
     case 'page_post': return { bold: n.group?.name ?? 'A page', text: ' posted an announcement', target: toPost };
     case 'event_reminder':
