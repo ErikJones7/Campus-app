@@ -22,6 +22,7 @@ begin
   select id into diego from auth.users where email = 'diego@demo.example.edu';
   select id into soccer from public.groups where name = 'Women''s Soccer' and school_id = '00000000-0000-4000-8000-000000000001';
   delete from public.blocks where jordan in (blocker_id, blocked_id);
+  insert into public.friendships(user_a, user_b, school_id) values (least(jordan, sam), greatest(jordan, sam), '00000000-0000-4000-8000-000000000001') on conflict do nothing;
   select count(*) into n from public.friendships where (user_a = jordan and user_b = sam) or (user_a = sam and user_b = jordan);
   perform pg_temp.ok('setup: Jordan and Sam are friends', n = 1);
   select count(*) into n from public.friendships where (user_a = jordan and user_b = diego) or (user_a = diego and user_b = jordan);
