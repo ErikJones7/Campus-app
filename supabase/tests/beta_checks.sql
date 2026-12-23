@@ -230,6 +230,18 @@ begin
   s := pg_temp.fails(format('update public.listings set image_paths = array[''someone/else/x.jpg''] where id = %L', p));
   perform pg_temp.ok('sellers still can only use their own photos', s = 'bad_media_path');
 
+  -- Something its author deleted leaves the report queue
+  perform pg_temp.as_user('theo');
+  insert into public.posts(body) values ('betatest gone') returning id into p2;
+  perform pg_temp.as_user('jordan');
+  perform public.report_content('post', p2, 'spam');
+  perform pg_temp.as_user('owner', 'aal2');
+  perform pg_temp.ok('a reported post is in the queue', exists (select 1 from public.mod_report_queue() q where q.target_id = p2));
+  perform pg_temp.as_user('theo');
+  delete from public.posts where id = p2;
+  perform pg_temp.as_user('owner', 'aal2');
+  perform pg_temp.ok('and leaves it once its author deletes it', not exists (select 1 from public.mod_report_queue() q where q.target_id = p2));
+
   -- 49 One campus per Home feed, even for the owner
   perform pg_temp.as_user('owner', 'aal2');
   perform pg_temp.ok('the owner Home feed is one campus', not exists (select 1 from public.timeline('campus', null, 50) t join public.posts x on x.id = t.post_id where x.school_id <> public.my_school()));

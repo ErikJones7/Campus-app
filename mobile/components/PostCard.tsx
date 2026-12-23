@@ -123,8 +123,9 @@ export function PostCard({ post, liked, reposted = false, onChanged, onDeleted, 
   if (mine || mod || (canManage && post.group_id)) actions.push({ label: mine ? 'Delete post' : mod ? 'Delete post for everyone (moderator)' : 'Delete post for everyone (page leader)', destructive: true, onPress: () => setConfirm('delete') });
 
   const openAuthor = () => (asPage ? router.push(`/group/${asPage.id}`) : router.push(`/user/${post.author_id}`));
-  const sub = [
-    asPage ? `by ${post.author?.display_name ?? 'a leader'}` : post.author?.handle ? `@${post.author.handle}` : null,
+  const by = asPage ? `by ${post.author?.display_name ?? 'a leader'}` : post.author?.handle ? `@${post.author.handle}` : null;
+  // Kept apart from the name and handle, so a long name never cuts off the time, "Edited" or "Friends".
+  const when = [
     timeAgo(post.created_at),
     post.edited_at ? 'Edited' : null,
     friendsOnly ? 'Friends' : null,
@@ -159,7 +160,8 @@ export function PostCard({ post, liked, reposted = false, onChanged, onDeleted, 
             <Pressable onPress={openAuthor} accessible={false} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(1), minWidth: 0 }}>
               <Text numberOfLines={1} style={{ fontWeight: '700', fontSize: 15, color: colors.text, flexShrink: 1 }}>{name}</Text>
               {asPage?.verified || post.author?.role === 'ambassador' ? <VerifiedMark size={14} /> : null}
-              <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 15, flexShrink: 2 }}> {sub}</Text>
+              {by ? <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 15, flexShrink: 2 }}>{by}</Text> : null}
+              <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 15, flexShrink: 0 }}>{by ? `· ${when}` : when}</Text>
             </Pressable>
             {actions.length ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Post options" onPress={() => setMenu(true)} style={{ width: 36, height: 28, alignItems: 'flex-end', justifyContent: 'center' }} hitSlop={8}>
