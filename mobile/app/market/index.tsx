@@ -3,7 +3,7 @@ import { router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Text, TextInput } from '@/components/Text';
-import { Chip, Empty, ErrorText, Icon, icons, Segmented, styles } from '@/components/ui';
+import { Chip, Empty, Icon, icons, LoadFailed, RetryBar, Segmented, styles } from '@/components/ui';
 import { colors, radius, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { listGroups } from '@/lib/groups';
@@ -106,11 +106,11 @@ export default function Market() {
                 ) : null}
               </>
             ) : null}
-            <ErrorText>{error}</ErrorText>
+            {items?.length ? <RetryBar message={error} onRetry={load} /> : null}
           </View>
         }
         ListEmptyComponent={
-          items === null ? undefined : tab === 'mine' ? (
+          error ? <LoadFailed message={error} onRetry={load} /> : items === null ? undefined : tab === 'mine' ? (
             <Empty title="You haven't listed anything" body="Tap Sell to post a textbook, a couch, tickets or anything else." action={{ label: 'Sell something', onPress: () => router.push('/market/sell') }} />
           ) : (
             <Empty title="Nothing here yet" body={query || category ? 'Try a different search or category.' : 'Be the first to sell something at your school.'} action={query || category ? undefined : { label: 'Sell something', onPress: () => router.push('/market/sell') }} />

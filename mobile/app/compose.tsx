@@ -16,6 +16,7 @@ import { cropPhoto, fileSizeLabel, MAX_VIDEO, pickFile, pickFromLibrary, takeWit
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import type { Group, Post, PostKind } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 type Attach =
   | { kind: 'images'; items: { uri: string; aspect: number }[] }
@@ -159,7 +160,7 @@ export default function Compose() {
       }
       const { error } = await supabase.from('posts').insert(row);
       if (error) throw error;
-      leave(() => router.back());
+      leave(goBack);
     } catch (e) {
       for (const u of uploaded) await supabase.storage.from(u.bucket).remove([u.path]);
       setError(e instanceof Error && !('code' in e) ? e.message : friendlyError(e));
@@ -183,7 +184,7 @@ export default function Compose() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={{ height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space(3) }}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: space(1) }}>
+        <Pressable accessibilityRole="button" onPress={goBack} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: space(1) }}>
           <Text style={{ color: colors.text, fontSize: 16 }}>Cancel</Text>
         </Pressable>
         <Pressable

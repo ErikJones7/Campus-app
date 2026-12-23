@@ -18,6 +18,7 @@ import { isModerator, useSession } from '@/lib/session';
 import { saveEvent, savedEvent } from '@/lib/tickets';
 import { supabase } from '@/lib/supabase';
 import type { CampusEvent, Profile, Rsvp, Ticket } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 type Person = Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'handle'>;
 
@@ -186,7 +187,8 @@ export default function EventScreen() {
           ) : null}
 
           <View style={{ flexDirection: 'row', gap: space(2), marginTop: space(4) }}>
-            <Button title="Post about it" kind="secondary" onPress={() => router.push({ pathname: '/compose', params: { eventId: e.id } })} style={{ flex: 1 }} />
+            {/* Only the class can open a class event, so a post about it starts on the class page. */}
+            <Button title="Post about it" kind="secondary" onPress={() => router.push({ pathname: '/compose', params: { eventId: e.id, ...(e.group?.kind === 'year' ? { groupId: e.group.id, groupName: e.group.name, groupKind: 'year' } : {}) } })} style={{ flex: 1 }} />
             <Button title="Share" kind="secondary" onPress={share} style={{ flex: 1 }} />
           </View>
           <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: '700', color: colors.text, marginTop: space(5) }}>
@@ -245,7 +247,7 @@ export default function EventScreen() {
           ...(isModerator(profile) && e.created_by !== profile?.id ? [{ label: 'Take down (moderator)', destructive: true, onPress: () => setConfirmHide(true) }] : []),
         ]}
       />
-      <TakeDown visible={confirmHide} type="event" id={e.id} onClose={() => setConfirmHide(false)} onDone={() => router.back()} />
+      <TakeDown visible={confirmHide} type="event" id={e.id} onClose={() => setConfirmHide(false)} onDone={goBack} />
       <Confirm
         visible={confirmCancel}
         title="Give up your ticket?"

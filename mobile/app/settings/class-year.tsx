@@ -6,6 +6,7 @@ import { Button, ErrorText, Field, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
+import { goBack } from '@/lib/nav';
 
 // Ambassadors correct a student's class year (it controls the private graduating-class page).
 export default function ClassYear() {
@@ -21,7 +22,7 @@ export default function ClassYear() {
     const { error } = await supabase.rpc('mod_set_class_year', { p_user: id, p_year: y });
     setBusy(false);
     if (error) return setError(friendlyError(error));
-    router.back();
+    goBack();
   }
 
   return (

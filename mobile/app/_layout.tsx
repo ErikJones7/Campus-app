@@ -1,4 +1,4 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold } from '@expo-google-fonts/figtree';
@@ -7,16 +7,31 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { Pressable, View } from 'react-native';
+import { Pressable, Text as RNText, useColorScheme, View } from 'react-native';
 import { LaunchSplash } from '@/components/LaunchSplash';
 import { Icon, icons, LoadFailed } from '@/components/ui';
 import { warmUpPicker } from '@/lib/media';
 import { registerForPush, setUpPushHandling } from '@/lib/push';
-import { colors, fonts } from '@/constants/theme';
+import { colors, dark, fonts, light } from '@/constants/theme';
 import { AppearanceProvider } from '@/lib/appearance';
 import { SessionProvider, useSession } from '@/lib/session';
 
-export { ErrorBoundary } from 'expo-router';
+// Shown if a screen crashes. Colors come from the phone's setting because the app's own theme may not have loaded.
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  const p = useColorScheme() === 'dark' ? dark : light;
+  return (
+    <View style={{ flex: 1, backgroundColor: p.bg, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 }}>
+      <RNText style={{ color: p.text, fontSize: 20, fontWeight: '700', textAlign: 'center' }}>This screen didn't open</RNText>
+      <RNText style={{ color: p.muted, fontSize: 16, textAlign: 'center' }}>Check your internet, then try again. Nothing you saved is lost.</RNText>
+      <Pressable accessibilityRole="button" onPress={retry} style={{ backgroundColor: p.primary, borderRadius: 14, minHeight: 48, paddingHorizontal: 24, justifyContent: 'center', marginTop: 8 }}>
+        <RNText style={{ color: p.primaryText, fontSize: 16, fontWeight: '600' }}>Try again</RNText>
+      </Pressable>
+    </View>
+  );
+}
+
+// A link or notification opens its screen on top of Home, so there's always something to go back to.
+export const unstable_settings = { anchor: '(tabs)' };
 
 SplashScreen.preventAutoHideAsync();
 
@@ -93,7 +108,7 @@ function AppStack() {
     <Stack screenOptions={({ navigation }) => ({
       // Opened straight from a link or a notification there is nothing to go back to, so offer Home.
       headerLeft: navigation.canGoBack() || !ready ? undefined : () => (
-        <Pressable accessibilityRole="button" accessibilityLabel="Go to Home" onPress={() => router.replace('/')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go to Home" onPress={() => router.replace('/(tabs)')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={icons.home} color={colors.primary} />
         </Pressable>
       ),

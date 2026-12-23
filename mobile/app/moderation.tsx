@@ -42,7 +42,7 @@ export default function Moderation() {
       </View>
     );
   }
-  const label = (text: string, n?: number) => (n ? `${text} (${n})` : text);
+  const label = (text: string, n?: number) => (n ? `${text} ${n}` : text);
   return (
     <View style={[styles.screen, { paddingTop: space(3) }]}>
       <Segmented<Seg>

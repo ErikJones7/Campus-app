@@ -22,7 +22,7 @@ export function Feed({ authorId, groupId, timeline, mediaOnly, canManage, showGr
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
 
-  const { session } = useSession();
+  const { session, reconnected } = useSession();
   const userId = session?.user.id;
 
   const refresh = useCallback(async () => {
@@ -49,7 +49,7 @@ export function Feed({ authorId, groupId, timeline, mediaOnly, canManage, showGr
       setRefreshing(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authorId, groupId, timeline, mediaOnly, reloadKey, userId, pinnedId]);
+  }, [authorId, groupId, timeline, mediaOnly, reloadKey, userId, pinnedId, reconnected]);
 
   useFocusEffect(
     useCallback(() => {

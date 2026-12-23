@@ -20,15 +20,16 @@ const show = (v: unknown) => (v === null || v === "" ? "nothing" : v === true ? 
 function inWords(e: Entry): string {
   const d = e.details ?? {};
   const type = TYPE[e.target_type ?? ""] ?? e.target_type ?? "item";
-  const what = e.target_name ? `“${e.target_name}”` : `a ${type} that no longer exists`;
+  const what = e.target_name ? `“${e.target_name}”` : `a deleted ${type}`;
+  const theItem = e.target_name ? `the ${type} ${what}` : what;
   const by = e.person_name ? ` by ${e.person_name}` : "";
   const student = e.target_name ?? "a deleted account";
   const named = d.name ? `“${d.name}”` : "an item";
   const changes = Object.entries((d.changed ?? {}) as Record<string, unknown>).map(([k, v]) => `${CHANGED[k] ?? k.replace(/_/g, " ")} to ${show(v)}`).join(", ");
   switch (e.action) {
-    case "hide": return `took down the ${type} ${what}${by}`;
-    case "unhide": return `put back the ${type} ${what}${by}`;
-    case "dismiss_reports": return `dismissed reports on the ${type} ${what}${by}`;
+    case "hide": return `took down ${theItem}${by}`;
+    case "unhide": return `put back ${theItem}${by}`;
+    case "dismiss_reports": return `dismissed reports on ${theItem}${by}`;
     case "mute": return Number(d.days) ? `muted ${student} for ${d.days} day${Number(d.days) === 1 ? "" : "s"}` : `unmuted ${student}`;
     case "ban": return `banned ${student}${d.reason ? `. Reason: ${d.reason}` : ""}`;
     case "unban": return `lifted the ban on ${student}`;
@@ -36,18 +37,18 @@ function inWords(e: Entry): string {
     case "set_class_year": return `changed ${student}'s class year${d.year ? ` to ${d.year}` : ""}`;
     case "clear_profile": return `cleared the profile of ${student}`;
     case "remove_honor": return `removed an award from ${student}`;
-    case "verify_honor": return `verified the award ${what}${by}`;
-    case "unverify_honor": return `removed the verified mark from the award ${what}${by}`;
-    case "verify_group": return `verified the page ${what}`;
-    case "unverify_group": return `removed the verified mark from the page ${what}`;
-    case "merge_group": return `merged the page ${what} into another page`;
+    case "verify_honor": return `verified ${theItem}${by}`;
+    case "unverify_honor": return `removed the verified mark from ${theItem}${by}`;
+    case "verify_group": return `verified ${theItem}`;
+    case "unverify_group": return `removed the verified mark from ${theItem}`;
+    case "merge_group": return `merged ${theItem} into another page`;
     case "approve_leader": return `approved ${e.person_name ?? "someone"} to lead ${what}`;
     case "decline_leader": return `declined ${e.person_name ?? "someone"}'s request to lead ${what}`;
     case "set_member": return `made ${e.person_name ?? "someone"} a ${d.role ?? "member"} of ${what}`;
     case "set_social_manager": return d.on === false ? `removed ${e.person_name ?? "someone"} as social media manager of ${what}` : `made ${e.person_name ?? "someone"} a social media manager of ${what}`;
     case "hand_over_page": return `handed ${what} over to ${e.person_name ?? "someone"}`;
-    case "update_group": return `edited the page ${what}`;
-    case "threat_reported": return `reported a threat in the ${type} ${what}${by}`;
+    case "update_group": return `edited ${theItem}`;
+    case "threat_reported": return `reported a threat in ${theItem}${by}`;
     case "dismiss_report": return "dismissed a report";
     case "import_groups": return `imported ${d.count ?? 0} pages`;
     case "reveal_anonymous_author": return `looked up who wrote an anonymous suggestion`;

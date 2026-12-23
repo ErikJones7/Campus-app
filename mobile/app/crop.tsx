@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/Text';
 import { fonts } from '@/constants/theme';
 import { cropInput, finishCrop, SHAPES, TALL, WIDE } from '@/lib/media';
+import { goBack } from '@/lib/nav';
 
 // Frame the photo inside the exact shape it will be shown in: tall for stories,
 // round for profile pictures, wide for banners, and your choice for posts. Drag to move, pinch to zoom.
@@ -23,7 +24,7 @@ export default function Crop() {
 
   useEffect(() => {
     if (!input) {
-      router.back();
+      goBack();
       return;
     }
     if (!size) RNImage.getSize(input.uri, (w, h) => setSize({ w, h }), () => setSize({ w: 1000, h: 1000 }));
@@ -119,7 +120,7 @@ export default function Crop() {
       const img = await ctx.renderAsync();
       const out = await img.saveAsync({ compress: 0.82, format: SaveFormat.JPEG });
       // Close this screen first, so the next photo's crop screen isn't the one that gets closed.
-      router.back();
+      goBack();
       finishCrop(id, { uri: out.uri, width: out.width, height: out.height });
     } catch {
       setBusy(false);
@@ -141,7 +142,7 @@ export default function Crop() {
     <View style={{ flex: 1, backgroundColor: '#000', paddingTop: insets.top, paddingBottom: insets.bottom }}>
       <Stack.Screen options={{ headerShown: false }} />
       <View style={bar}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} hitSlop={12} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Pressable accessibilityRole="button" onPress={goBack} hitSlop={12} style={{ minHeight: 44, justifyContent: 'center' }}>
           <Text style={textBtn}>Cancel</Text>
         </Pressable>
         <Text style={{ color: '#fff', fontFamily: fonts.text[600], fontSize: 16 }} accessibilityRole="header">

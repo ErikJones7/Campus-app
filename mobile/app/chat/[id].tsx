@@ -22,6 +22,7 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { formatPrice } from '@/lib/market';
 import type { ChatMember, Message } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 type ChatInfo = Awaited<ReturnType<typeof loadChat>>;
 
@@ -208,7 +209,7 @@ export default function ChatScreen() {
   async function answerRequest(accept: boolean) {
     const { error: e } = await respondRequest(id, accept);
     if (e) return setError(friendlyError(e));
-    if (!accept) return router.back();
+    if (!accept) return goBack();
     refreshMembers();
   }
   async function blockSender() {
@@ -216,7 +217,7 @@ export default function ChatScreen() {
     if (!other) return;
     await supabase.from('blocks').insert({ blocker_id: me, blocked_id: other.user_id });
     await respondRequest(id, false);
-    router.back();
+    goBack();
   }
 
   async function doUnsend(m: Message) {

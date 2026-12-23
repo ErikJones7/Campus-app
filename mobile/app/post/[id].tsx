@@ -11,6 +11,7 @@ import { isModerator, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { timeAgo } from '@/lib/time';
 import type { Comment, Post } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 export default function PostDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -97,7 +98,7 @@ export default function PostDetail() {
       <FlatList
         data={comments}
         keyExtractor={(c) => c.id}
-        ListHeaderComponent={<><RetryBar message={loadError} onRetry={load} /><PostCard key={version} post={post} liked={liked} reposted={reposted} onChanged={load} onDeleted={() => (router.canGoBack() ? router.back() : router.replace('/'))} linkToDetail={false} large /></>}
+        ListHeaderComponent={<><RetryBar message={loadError} onRetry={load} /><PostCard key={version} post={post} liked={liked} reposted={reposted} onChanged={load} onDeleted={goBack} linkToDetail={false} large /></>}
         ListEmptyComponent={<Text style={[styles.muted, { textAlign: 'center', marginTop: space(6) }]}>No replies yet. Start the conversation.</Text>}
         renderItem={({ item }) => (
           <View style={{ flexDirection: 'row', gap: space(3), paddingHorizontal: space(4), paddingTop: space(3), paddingBottom: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line }}>

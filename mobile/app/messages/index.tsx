@@ -4,7 +4,7 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-nat
 import { Avatar } from '@/components/Avatar';
 import { GroupAvatar } from '@/components/Pages';
 import { Text } from '@/components/Text';
-import { Empty, ErrorText, Icon, icons, Segmented, styles } from '@/components/ui';
+import { Empty, Icon, icons, LoadFailed, RetryBar, Segmented, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { chatName, lastLine, loadChats } from '@/lib/chat';
 import { friendlyError } from '@/lib/errors';
@@ -73,7 +73,7 @@ export default function Inbox() {
           onChange={setTab}
         />
       </View>
-      <ErrorText inset>{error}</ErrorText>
+      {list?.length ? <RetryBar message={error} onRetry={load} /> : null}
       <FlatList
         data={list ?? []}
         keyExtractor={(c) => c.chat_id}
@@ -86,7 +86,7 @@ export default function Inbox() {
           ) : undefined
         }
         ListEmptyComponent={
-          list === null ? undefined : tab === 'active' ? (
+          error ? <LoadFailed message={error} onRetry={load} /> : list === null ? undefined : tab === 'active' ? (
             <Empty title="No messages yet" body="Start a chat with a friend, or a group chat with a few people." action={{ label: 'New message', onPress: () => router.push('/messages/new') }} />
           ) : (
             <Empty title="No message requests" body="Messages from people who aren't your friends show up here first." />

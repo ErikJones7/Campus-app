@@ -6,6 +6,7 @@ import { Button, ErrorText, Field, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
+import { goBack } from '@/lib/nav';
 
 // A student asks to run a club or team page, or says they're their class president; an ambassador approves.
 export default function RequestLead() {
@@ -31,7 +32,7 @@ export default function RequestLead() {
         <>
           <Text style={styles.h1}>Request sent</Text>
           <Text style={[styles.body, { color: colors.muted, marginVertical: space(4) }]}>An ambassador at your school will confirm it, usually within a day.</Text>
-          <Button title="Done" onPress={() => router.back()} />
+          <Button title="Done" onPress={goBack} />
         </>
       ) : (
         <>

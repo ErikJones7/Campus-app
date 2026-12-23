@@ -17,6 +17,7 @@ import { useSignedUrls } from '@/lib/images';
 import { isModerator, useSession } from '@/lib/session';
 import { deleteStory, likedStory, markSeen, openRail, storyViewers, timeAgoShort, viewStory, type StoryViewerRow } from '@/lib/stories';
 import type { Story } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 const DURATION = 10_000;
 // The viewer is always dark, like every story viewer, whatever the app theme.
@@ -68,7 +69,7 @@ export default function StoryViewer() {
   }, []);
 
   const close = useCallback(() => {
-    if (router.canGoBack()) router.back();
+    if (router.canGoBack()) goBack();
     else router.replace('/');
   }, []);
 

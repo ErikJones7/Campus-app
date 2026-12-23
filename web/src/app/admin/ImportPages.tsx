@@ -12,7 +12,16 @@ const keyOf = (kind: string, name: string, code: string | null) => (kind === "cl
 // Commas inside a name are fine when the name is in quotes, the way spreadsheets export it.
 function cells(line: string) {
   if (line.includes("\t")) return line.split("\t").map((c) => c.trim());
-  return (line.match(/"([^"]|"")*"|[^,]+|(?<=,)(?=,)/g) ?? []).map((c) => c.trim().replace(/^"(.*)"$/, "$1").replace(/""/g, '"').trim());
+  const out = [""];
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"' && quoted && line[i + 1] === '"') { out[out.length - 1] += c; i++; }
+    else if (c === '"' && (quoted || !out[out.length - 1].trim())) quoted = !quoted;
+    else if (c === "," && !quoted) out.push("");
+    else out[out.length - 1] += c;
+  }
+  return out.map((c) => c.trim());
 }
 
 // Pre-load class, club and team pages from a school's public course catalog, club directory and athletics site.
@@ -103,7 +112,7 @@ export function ImportPages({ school, schools }: { school: string; schools: Scho
         <section aria-label="Preview">
           <h2 className="text-lg font-semibold mb-1">Preview</h2>
           <p className="text-sm text-muted mb-3">{good.length} will be added{skipped ? `, ${skipped} will be skipped` : ""}.</p>
-          <table className="stack w-full text-[15px] bg-card rounded-2xl border border-line">
+          <table className="stack w-full text-[15px] bg-card rounded-2xl overflow-hidden border border-line">
             <thead className="text-left"><tr><th className={th}>Line</th><th className={th}>Kind</th><th className={th}>Name</th><th className={th}>Code or sport</th><th className={th}>Result</th></tr></thead>
             <tbody>
               {/* Lines with a problem come first so they aren't lost at the bottom of a long list. */}

@@ -29,7 +29,7 @@ export function StoryRail({
   leading?: ReactNode;
   trailing?: ReactNode;
 }) {
-  const { profile } = useSession();
+  const { profile, reconnected } = useSession();
   const [owners, setOwners] = useState<StoryOwner[]>([]);
   const [, setTick] = useState(0);
   const [failed, setFailed] = useState(false);
@@ -46,7 +46,9 @@ export function StoryRail({
       return () => {
         live = false;
       };
-    }, [scope, profile?.id, onlyGroups, tries]),
+    // tries and reconnected are here to load again after a failure.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [scope, profile?.id, onlyGroups, tries, reconnected]),
   );
 
   const mine = owners.find((o) => o.key === `u:${profile?.id}`);

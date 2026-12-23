@@ -48,6 +48,7 @@ export function friendlyError(err: unknown): string {
   if (msg.includes('wrong_school') || msg.includes('not_found')) return 'That content isn\'t available.';
   if (msg.includes('not_allowed')) return 'You don\'t have permission to do that.';
   if (msg.includes('signup_rejected')) return 'That email can\'t be used to join.';
+  if (msg.includes('invalid input syntax')) return 'That link isn\'t right, or what it points to is gone.';
   if (msg.includes('Token has expired') || msg.includes('otp_expired') || msg.includes('invalid')) return 'That code is wrong or has expired. Request a new one.';
   if (msg.includes('rate limit') || msg.includes('over_email_send_rate_limit')) return 'Too many tries. Wait a minute and try again.';
   if (msg.includes('Network request failed') || msg.includes('Failed to fetch') || msg.includes('Load failed')) return 'No connection. Check your internet and try again.';

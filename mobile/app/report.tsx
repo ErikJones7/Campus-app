@@ -7,6 +7,7 @@ import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import type { ReportTarget } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 const REASONS = [
   { key: 'harassment', label: 'Harassment or bullying' },
@@ -49,7 +50,7 @@ export default function Report() {
             If someone is in immediate danger, call 911 or campus security now. In the US you can call or text 988 for the Suicide and Crisis Lifeline.
           </Text>
         ) : null}
-        <Button title="Done" onPress={() => router.back()} />
+        <Button title="Done" onPress={goBack} />
       </View>
     );
 

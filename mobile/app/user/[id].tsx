@@ -10,6 +10,7 @@ import { isModerator, useSession } from '@/lib/session';
 import { openDirectChat } from '@/lib/chat';
 import { supabase } from '@/lib/supabase';
 import { PROFILE_COLUMNS, type FriendStatus, type Profile } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 export default function UserProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -71,7 +72,7 @@ export default function UserProfile() {
     setConfirmBlock(false);
     const { error } = await supabase.from('blocks').insert({ blocker_id: me!.id, blocked_id: id });
     if (error && !error.message.includes('duplicate')) return setNote(friendlyError(error));
-    router.back();
+    goBack();
   }
 
   async function mute(days: number) {

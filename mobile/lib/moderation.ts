@@ -67,13 +67,14 @@ export function hideItem(it: { target_type: TargetType; target_id: string }) {
 // A log line in words, to read after the name of whoever did it.
 export function describeEntry(e: LogEntry): string {
   const type = (TYPE_LABEL[e.target_type as TargetType] ?? e.target_type ?? 'item').toLowerCase();
-  const what = e.target_name ? `“${e.target_name}”` : `a ${type}`;
+  const what = e.target_name ? `“${e.target_name}”` : `a deleted ${type}`;
+  const theItem = e.target_name ? `the ${type} ${what}` : what;
   const by = e.person_name ? ` by ${e.person_name}` : '';
   const who = e.person_name ?? 'someone';
   switch (e.action) {
-    case 'hide': return `took down the ${type} ${what}${by}`;
-    case 'unhide': return `put back the ${type} ${what}${by}`;
-    case 'dismiss_reports': return `dismissed reports on the ${type} ${what}`;
+    case 'hide': return `took down ${theItem}${by}`;
+    case 'unhide': return `put back ${theItem}${by}`;
+    case 'dismiss_reports': return `dismissed reports on ${theItem}`;
     case 'mute': return `changed the mute on ${e.target_name ?? 'a student'}`;
     case 'ban': return `banned ${e.target_name ?? 'a student'}`;
     case 'unban': return `lifted the ban on ${e.target_name ?? 'a student'}`;
@@ -84,8 +85,8 @@ export function describeEntry(e: LogEntry): string {
     case 'decline_leader': return `declined ${who}'s request to lead ${what}`;
     case 'clear_profile': return `cleared the profile text of ${e.target_name ?? 'a student'}`;
     case 'remove_honor': return `removed an award from ${e.target_name ?? 'a student'}`;
-    case 'verify_honor': return `verified the award ${what}`;
-    case 'unverify_honor': return `removed the verified mark from the award ${what}`;
+    case 'verify_honor': return `verified ${theItem}`;
+    case 'unverify_honor': return `removed the verified mark from ${theItem}`;
     case 'set_class_year': return `changed the class year of ${e.target_name ?? 'a student'}`;
     default: return `${e.action.replace(/_/g, ' ')} ${e.target_name ? what : ''}`.trim();
   }

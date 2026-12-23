@@ -19,6 +19,7 @@ import { centerCrop, cropPhoto, MAX_VIDEO, pickFromLibrary, useLatestPhoto, vide
 import { useSession } from '@/lib/session';
 import { postStory, type StoryMedia } from '@/lib/stories';
 import type { Membership, StoryAudience } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 // Stories: the camera opens first. Bottom left opens your camera roll or the templates.
 // After choosing a photo, video or template you add text (fonts, colors, drag, twist, pinch).
@@ -66,7 +67,7 @@ export default function NewStory() {
   const camera = fit(214); // the camera step has taller bars
 
   function close() {
-    if (router.canGoBack()) router.back();
+    if (router.canGoBack()) goBack();
     else router.replace('/');
   }
 

@@ -8,6 +8,7 @@ import { loadPost } from '@/lib/feed';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import type { Post } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 // Fix the words of your own post. Photos stay as they were, and the post is marked Edited.
 export default function EditPost() {
@@ -43,7 +44,7 @@ export default function EditPost() {
     const { error: e } = await supabase.rpc('edit_post', { p_post: id, p_body: body.trim() });
     setBusy(false);
     if (e) return setError(friendlyError(e));
-    guard.leave(() => router.back());
+    guard.leave(goBack);
   }
 
   return (

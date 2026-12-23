@@ -18,6 +18,8 @@ type SessionState = {
   /** True when the account couldn't be loaded and nothing is saved on this phone to show instead. */
   offline: boolean;
   retry: () => Promise<void>;
+  /** Goes up each time the connection comes back after opening without one, so screens can load again. */
+  reconnected: number;
   /** Two-step sign-in: true when this account has an authenticator set up but this session hasn't entered a code yet. */
   needsCode: boolean;
   /** True when this session has passed two-step sign-in. */
@@ -28,6 +30,8 @@ type SessionState = {
 // The last profile that loaded, kept on this phone so the app still opens without signal.
 const SAVED_PROFILE = 'campus.profile';
 const START_TIMEOUT = 10_000;
+// On a slow or missing connection, open with the saved account after this long instead of waiting on the logo.
+const SHOW_SAVED_AFTER = 2_000;
 
 function withTimeout<T>(p: PromiseLike<T>, ms: number): Promise<T> {
   return Promise.race([Promise.resolve(p), new Promise<T>((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
@@ -45,12 +49,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [offline, setOffline] = useState(false);
   // The account on screen came from this phone's saved copy, so keep trying for the live one.
   const [stale, setStale] = useState(false);
+  const [reconnected, setReconnected] = useState(0);
   const busy = useRef(false);
 
   const refreshMfa = useCallback(async () => {
     const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
     setNeedsCode(data?.currentLevel === 'aal1' && data?.nextLevel === 'aal2');
     setMfaVerified(data?.currentLevel === 'aal2');
+  }, []);
+
+  // Opens the app with the account saved on this phone. False when nothing is saved for this person.
+  const showSaved = useCallback(async (userId: string) => {
+    const saved = await AsyncStorage.getItem(SAVED_PROFILE).then((v) => (v ? JSON.parse(v) : null)).catch(() => null);
+    if (saved?.profile?.id !== userId) return false;
+    setMySchool(saved.profile.school_id);
+    setProfile((cur) => cur ?? saved.profile);
+    setSchool((cur) => cur ?? saved.school);
+    setStale(true);
+    setOffline(false);
+    return true;
   }, []);
 
   const loadProfile = useCallback(async (s: Session | null) => {
@@ -66,14 +83,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       supabase.rpc('my_account_status'),
     ]);
     if (error || stError) {
-      const saved = await AsyncStorage.getItem(SAVED_PROFILE).then((v) => (v ? JSON.parse(v) : null)).catch(() => null);
-      if (saved?.profile?.id === s.user.id) {
-        setMySchool(saved.profile.school_id);
-        setProfile((cur) => cur ?? saved.profile);
-        setSchool((cur) => cur ?? saved.school);
-        setStale(true);
-        setOffline(false);
-      } else setOffline(true);
+      if (!(await showSaved(s.user.id))) setOffline(true);
       return;
     }
     const priv = (Array.isArray(st) ? st[0] : st) ?? {};
@@ -81,7 +91,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setMySchool(next?.school_id ?? null);
     setProfile(next);
     setOffline(false);
-    setStale(false);
+    setStale((was) => { if (was) setReconnected((n) => n + 1); return false; });
     if (p) {
       const { data: sc } = await supabase
         .from('schools')
@@ -91,7 +101,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSchool((sc as School) ?? null);
       AsyncStorage.setItem(SAVED_PROFILE, JSON.stringify({ profile: next, school: sc ?? null })).catch(() => {});
     }
-  }, []);
+  }, [showSaved]);
 
   useEffect(() => {
     let active = true;
@@ -101,7 +111,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         setSession(data.session);
         if (data.session) await withTimeout(refreshMfa(), START_TIMEOUT).catch(() => {});
-        await withTimeout(loadProfile(data.session), START_TIMEOUT);
+        const user = data.session?.user.id;
+        const slow = setTimeout(async () => { if (active && user && (await showSaved(user)) && active) setLoading(false); }, SHOW_SAVED_AFTER);
+        try {
+          await withTimeout(loadProfile(data.session), START_TIMEOUT);
+        } catch (e) {
+          if (!user || !(await showSaved(user))) throw e;
+        } finally {
+          clearTimeout(slow);
+        }
       } catch {
         if (active) setOffline(true);
       } finally {
@@ -123,7 +141,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       active = false;
       sub.subscription.unsubscribe();
     };
-  }, [loadProfile, refreshMfa]);
+  }, [loadProfile, refreshMfa, showSaved]);
 
   const refreshProfile = useCallback(async () => {
     const { data } = await supabase.auth.getSession();
@@ -166,7 +184,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Ctx.Provider value={{ loading, session, profile, school, refreshProfile, signOut, needsCode, mfaVerified, refreshMfa, offline, retry }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ loading, session, profile, school, refreshProfile, signOut, needsCode, mfaVerified, refreshMfa, offline, retry, reconnected }}>{children}</Ctx.Provider>
   );
 }
 

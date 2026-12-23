@@ -16,7 +16,7 @@ export function GroupAvatar({ group, size = 44, round }: { group: Pick<Group, 'k
   if (url) return <Image source={{ uri: url }} accessibilityLabel={`${group.name} picture`} style={{ width: size, height: size, borderRadius: r }} contentFit="cover" />;
   return (
     <View style={{ width: size, height: size, borderRadius: r, backgroundColor: group.kind === 'team' ? colors.accentSoft : colors.chip, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={KIND_ICON[group.kind]} size={size * 0.5} color={group.kind === 'team' ? colors.accentText : colors.primary} />
+      <Icon name={KIND_ICON[group.kind]} size={size * 0.5} color={group.kind === 'team' ? colors.accentInk : colors.primary} />
     </View>
   );
 }

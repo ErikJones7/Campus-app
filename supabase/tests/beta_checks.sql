@@ -209,6 +209,31 @@ begin
   perform pg_temp.ok('the overview lists every school', jsonb_array_length(public.owner_overview()) = (select count(*) from public.schools));
   insert into public.filter_terms values ('zzlogterm', 'block');
   perform pg_temp.ok('filter changes are logged', exists (select 1 from public.audit_entries('zzlogterm') a where a.action = 'insert_filter_term'));
+
+  -- A listing with a photo can be reported, taken down and put back (the seller's own checks don't get in the way)
+  perform pg_temp.as_user('theo');
+  insert into public.listings(seller_id, title, description, category, price_cents, condition, image_paths)
+    values (theo, 'betatest lamp', '', 'other', 500, 'good', array[demo::text || '/' || theo::text || '/lamp.jpg']) returning id into p;
+  perform pg_temp.as_user('jordan');
+  s := pg_temp.fails(format('select public.report_content(''listing'', %L, ''scam'')', p));
+  perform pg_temp.ok('a listing with a photo can be reported', s is null);
+  perform pg_temp.as_user('alex', 'aal2');
+  s := pg_temp.fails(format('select public.mod_set_hidden(''listing'', %L, true)', p));
+  perform pg_temp.ok('a moderator can take down a listing with a photo', s is null and (select hidden from public.listings where id = p));
+  perform public.mod_set_hidden('listing', p, false);
+  perform pg_temp.as_user('owner', 'aal2');
+  s := pg_temp.fails(format('select public.owner_ban(%L, ''test'')', theo));
+  perform pg_temp.ok('someone selling something with a photo can be banned', s is null and (select hidden from public.listings where id = p));
+  perform pg_temp.fails(format('select public.owner_unban(%L)', theo));
+  perform pg_temp.ok('and the listing comes back with the ban lifted', (select not hidden from public.listings where id = p));
+  perform pg_temp.as_user('theo');
+  s := pg_temp.fails(format('update public.listings set image_paths = array[''someone/else/x.jpg''] where id = %L', p));
+  perform pg_temp.ok('sellers still can only use their own photos', s = 'bad_media_path');
+
+  -- 49 One campus per Home feed, even for the owner
+  perform pg_temp.as_user('owner', 'aal2');
+  perform pg_temp.ok('the owner Home feed is one campus', not exists (select 1 from public.timeline('campus', null, 50) t join public.posts x on x.id = t.post_id where x.school_id <> public.my_school()));
+  perform pg_temp.ok('the owner story rail is one campus', not exists (select 1 from public.story_feed('campus') x where x.school_id <> public.my_school()));
 end $$;
 
 select test, outcome from t_results where outcome <> 'ok'

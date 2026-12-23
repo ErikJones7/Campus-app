@@ -14,6 +14,7 @@ import { isModerator, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import type { CampusEvent, EventKind } from '@/lib/types';
 import { addDays, atTime, defaultStart, sameDay } from '@/lib/when';
+import { goBack } from '@/lib/nav';
 
 const KINDS = Object.entries(EVENT_KIND).map(([key, label]) => ({ key: key as EventKind, label }));
 
@@ -123,7 +124,7 @@ export default function EditEvent() {
         : await supabase.from('events').insert({ ...row, group_id: group ?? null }).select('id');
       if (e) throw e;
       if (!saved?.length) throw new Error('not_allowed');
-      guard.leave(() => router.back());
+      guard.leave(goBack);
     } catch (e) {
       setError(friendlyError(e));
     } finally {

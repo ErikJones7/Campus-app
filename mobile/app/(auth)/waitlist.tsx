@@ -6,6 +6,7 @@ import { Button, styles } from '@/components/ui';
 import { APP_NAME } from '@/constants/config';
 import { colors, space } from '@/constants/theme';
 import { supabase } from '@/lib/supabase';
+import { goBack } from '@/lib/nav';
 
 export default function WaitlistScreen() {
   const { email, school } = useLocalSearchParams<{ email: string; school?: string }>();
@@ -30,7 +31,7 @@ export default function WaitlistScreen() {
       ) : (
         <Button title="Join the waitlist" onPress={join} loading={busy} />
       )}
-      <Button title="Use a different email" kind="ghost" onPress={() => router.back()} style={{ marginTop: space(3) }} />
+      <Button title="Use a different email" kind="ghost" onPress={goBack} style={{ marginTop: space(3) }} />
     </ScrollView>
   );
 }

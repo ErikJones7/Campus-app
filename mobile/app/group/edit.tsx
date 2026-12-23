@@ -13,6 +13,7 @@ import { LibraryThumb } from '@/components/LibraryThumb';
 import { isModerator, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import type { Group } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 export default function EditGroup() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -78,11 +79,11 @@ export default function EditGroup() {
     });
     setBusy(false);
     if (error) return setError(friendlyError(error));
-    guard.leave(() => router.back());
+    guard.leave(goBack);
   }
 
   if (state === 'failed') return <LoadFailed onRetry={load} />;
-  if (state === 'denied') return <Empty title="You can't edit this page" body="Only the people running a page can change it." action={{ label: 'Go back', onPress: () => (router.canGoBack() ? router.back() : router.replace('/')) }} />;
+  if (state === 'denied') return <Empty title="You can't edit this page" body="Only the people running a page can change it." action={{ label: 'Go back', onPress: goBack }} />;
   if (state === 'loading' || !g) return <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} />;
   const isYear = g.kind === 'year';
   return (

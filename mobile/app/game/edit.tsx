@@ -9,6 +9,7 @@ import { friendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
 import type { Game, GameStatus } from '@/lib/types';
 import { addDays, atTime, defaultStart, sameDay } from '@/lib/when';
+import { goBack } from '@/lib/nav';
 
 const STATUSES: { key: GameStatus; label: string }[] = [
   { key: 'scheduled', label: 'Scheduled' },
@@ -134,14 +135,14 @@ export default function EditGame() {
     setBusy(false);
     if (e) return setError(friendlyError(e));
     if (!data?.length) return setError("You don't have permission to do that.");
-    guard.leave(() => router.back());
+    guard.leave(goBack);
   }
 
   async function remove() {
     setConfirmDelete(false);
     const { error: e } = await supabase.from('games').delete().eq('id', id!);
     if (e) return setError(friendlyError(e));
-    guard.leave(() => router.back());
+    guard.leave(goBack);
   }
 
   const title = <Stack.Screen options={{ title: id ? 'Edit game' : 'Add game', presentation: 'modal' }} />;

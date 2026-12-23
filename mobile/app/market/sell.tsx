@@ -14,6 +14,7 @@ import { cropPhoto, pickFromLibrary, takeWithCamera } from '@/lib/media';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import type { Group, ListingCategory, ListingCondition } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 type Photo = { path?: string; uri?: string };
 const MAX_PHOTOS = 8;
@@ -99,7 +100,7 @@ export default function Sell() {
         const { data, error: e } = await supabase.from('listings').update(row).eq('id', id).select('id');
         if (e) throw e;
         if (!data?.length) throw new Error('not_found');
-        guard.leave(() => router.back());
+        guard.leave(goBack);
       } else {
         const { data, error: e } = await supabase.from('listings').insert({ ...row, seller_id: profile!.id }).select('id').single();
         if (e) throw e;

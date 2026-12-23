@@ -15,6 +15,7 @@ import { isModerator, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { timeAgo } from '@/lib/time';
 import type { Listing } from '@/lib/types';
+import { goBack } from '@/lib/nav';
 
 // One listing: photos, price, details and a button to message the seller.
 export default function ListingScreen() {
@@ -72,7 +73,7 @@ export default function ListingScreen() {
     setConfirmDelete(false);
     const { error: e } = await supabase.from('listings').delete().eq('id', l!.id);
     if (e) return setError(friendlyError(e));
-    router.back();
+    goBack();
   }
 
   return (
@@ -181,7 +182,7 @@ export default function ListingScreen() {
         }
       />
       <Confirm visible={confirmDelete} title="Delete this listing?" body="It will be removed from the marketplace." confirmLabel="Delete" destructive onConfirm={remove} onCancel={() => setConfirmDelete(false)} />
-      <TakeDown visible={confirmHide} type="listing" id={l.id} onClose={() => setConfirmHide(false)} onDone={() => router.back()} />
+      <TakeDown visible={confirmHide} type="listing" id={l.id} onClose={() => setConfirmHide(false)} onDone={goBack} />
     </View>
   );
 }

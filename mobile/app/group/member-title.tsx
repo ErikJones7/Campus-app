@@ -5,6 +5,7 @@ import { Button, ErrorText, Field, styles } from '@/components/ui';
 import { space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { supabase } from '@/lib/supabase';
+import { goBack } from '@/lib/nav';
 
 export default function MemberTitle() {
   const p = useLocalSearchParams<{ group: string; user: string; role: string; title: string }>();
@@ -17,7 +18,7 @@ export default function MemberTitle() {
     const { error } = await supabase.rpc('set_member', { p_group: p.group, p_user: p.user, p_role: p.role, p_title: title.trim() || null });
     setBusy(false);
     if (error) return setError(friendlyError(error));
-    router.back();
+    goBack();
   }
 
   return (

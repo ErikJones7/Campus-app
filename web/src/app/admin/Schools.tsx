@@ -202,10 +202,10 @@ function Users({ school }: { school: string }) {
                   <td className="py-3 pr-4 tabular" data-label="Last sign-in">{u.last_active ? new Date(u.last_active).toLocaleDateString() : "Never"}</td>
                   <td className="py-3">
                     <div className="flex flex-wrap gap-2 sm:justify-end">
-                      {u.role === "student" && !u.banned_at ? <button className={secondary} aria-label={`Make ${u.display_name || u.email} an ambassador`} onClick={() => act(u, "ambassador")}>Make ambassador</button> : null}
-                      {u.role === "ambassador" ? <button className={secondary} aria-label={`Remove ${u.display_name || u.email} as an ambassador`} onClick={() => act(u, "student")}>Remove ambassador</button> : null}
+                      {u.role === "student" && !u.banned_at ? <button className={secondary} aria-label={`Make ambassador: ${u.display_name || u.email}`} onClick={() => act(u, "ambassador")}>Make ambassador</button> : null}
+                      {u.role === "ambassador" ? <button className={secondary} aria-label={`Remove ambassador: ${u.display_name || u.email}`} onClick={() => act(u, "student")}>Remove ambassador</button> : null}
                       {u.role !== "owner" && !u.banned_at ? <button className={`${btn} bg-card text-danger border-line hover:bg-evergreen-soft`} aria-label={`Ban ${u.display_name || u.email}`} onClick={() => act(u, "ban")}>Ban</button> : null}
-                      {u.banned_at ? <button className={secondary} aria-label={`Lift the ban on ${u.display_name || u.email}`} onClick={() => act(u, "unban")}>Lift ban</button> : null}
+                      {u.banned_at ? <button className={secondary} aria-label={`Lift ban: ${u.display_name || u.email}`} onClick={() => act(u, "unban")}>Lift ban</button> : null}
                     </div>
                   </td>
                 </tr>
