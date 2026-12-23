@@ -109,7 +109,7 @@ begin
   perform pg_temp.ok('captain can add games', game is not null);
   begin update public.games set status = 'final' where id = game; perform pg_temp.ok('final needs a score', false);
   exception when others then perform pg_temp.ok('final needs a score', true); end;
-  update public.games set status = 'final', our_score = 3, their_score = 1 where id = game;
+  update public.games set starts_at = now() - interval '2 hours', status = 'final', our_score = 3, their_score = 1 where id = game;
   perform pg_temp.ok('captain can post score', true);
   perform pg_temp.as_user('jordan@demo.example.edu');
   update public.games set our_score = 9 where id = game;

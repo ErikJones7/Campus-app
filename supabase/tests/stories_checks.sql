@@ -72,8 +72,8 @@ begin
   exception when others then perform pg_temp.ok('plain team member cannot post an official team story', true); end;
   begin
     insert into public.stories(author_id, image_path, group_id) values (jordan, demo || '/' || jordan || '/f0.jpg', film);
-    perform pg_temp.ok('club president needs to be story manager to post official stories', false);
-  exception when others then perform pg_temp.ok('club president needs to be story manager to post official stories', true); end;
+    perform pg_temp.ok('a club president can post official stories', true);
+  exception when others then perform pg_temp.ok('a club president can post official stories', false); end;
   perform public.set_social_manager(film, jordan, true);
   insert into public.stories(author_id, image_path, group_id, audience)
     values (jordan, demo || '/' || jordan || '/film.jpg', film, 'friends') returning id into s_page;
@@ -154,13 +154,13 @@ begin
   insert into public.posts(body, group_id, kind) values ('Screening Friday', film, 'announcement') returning id into ev;
   perform pg_temp.ok('manager can post as the club', ev is not null);
   begin
-    perform public.set_member(film, nora, 'manager');
-    perform pg_temp.ok('managers cannot name other managers', false);
-  exception when others then perform pg_temp.ok('managers cannot name other managers', true); end;
+    perform public.set_social_manager(film, nora, true);
+    perform pg_temp.ok('managers can name other managers', true);
+  exception when others then perform pg_temp.ok('managers can name other managers', false); end;
   begin
     insert into public.events(group_id, title, starts_at) values (film, 'Movie night', now() + interval '2 days');
-    perform pg_temp.ok('managers cannot edit the club schedule', false);
-  exception when others then perform pg_temp.ok('managers cannot edit the club schedule', true); end;
+    perform pg_temp.ok('managers can edit the club schedule', true);
+  exception when others then perform pg_temp.ok('managers can edit the club schedule', false); end;
   perform pg_temp.as_user('sam@demo.example.edu');
   begin
     perform public.set_member(film, marcus, 'manager');

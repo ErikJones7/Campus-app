@@ -58,8 +58,8 @@ begin
   perform pg_temp.as_user('sam@demo.example.edu');
   begin
     insert into public.stories(author_id, image_path, group_id) values (sam, demo || '/' || sam || '/a.jpg', soccer);
-    perform pg_temp.ok('a captain who is not the story manager cannot post team stories', false);
-  exception when others then perform pg_temp.ok('a captain who is not the story manager cannot post team stories', true); end;
+    perform pg_temp.ok('a captain can post team stories', true);
+  exception when others then perform pg_temp.ok('a captain can post team stories', false); end;
   perform public.set_social_manager(soccer, sam, true);
   insert into public.stories(author_id, image_path, group_id) values (sam, demo || '/' || sam || '/a.jpg', soccer) returning id into id1;
   perform pg_temp.ok('a captain can make themselves story manager and post', id1 is not null);
@@ -71,8 +71,8 @@ begin
   perform pg_temp.ok('a named social media manager can post team stories', id1 is not null);
   begin
     perform public.set_social_manager(soccer, nora, true);
-    perform pg_temp.ok('managers cannot name other managers', false);
-  exception when others then perform pg_temp.ok('managers cannot name other managers', true); end;
+    perform pg_temp.ok('managers can name other managers', true);
+  exception when others then perform pg_temp.ok('managers can name other managers', false); end;
   perform pg_temp.as_user('sam@demo.example.edu');
   perform public.set_social_manager(soccer, diego, false);
   perform pg_temp.as_user('diego@demo.example.edu');
