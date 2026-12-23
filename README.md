@@ -92,6 +92,16 @@ Plan: https://claude.ai/artifact/YKWfqTt85gY2ehHEp8pUA2
 
 `skills-lock.json` pins Taste Skill, Vercel's web-design-guidelines, and the Strix security-testing skills. Restore them with `npx skills install`. They are not applied to the app yet.
 
+## Phase 4.1: beta test fixes (December 2026)
+
+Fixes for the problems found by testing the app as every account type.
+
+- Leaders and social media managers have the same page tools. Team captains approve who joins the roster.
+- Flagged posts reach moderators, ambassadors can't decide reports about themselves, and friends-only posts are hidden from staff unless reported or flagged.
+- Deleted photos, videos and files are erased from storage.
+- The admin site is split into tabs under `web/src/app/admin/` and works on a phone and in dark mode.
+- Database: migrations `20261223000030_beta_fixes.sql`, `..._031_one_campus.sql` and `..._032_listing_reports.sql`. Checks: `supabase/tests/beta_checks.sql` (61 checks).
+
 ## Run it
 
 ```bash
