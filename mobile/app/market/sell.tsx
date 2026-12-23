@@ -1,10 +1,10 @@
 import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { LibraryThumb } from '@/components/LibraryThumb';
 import { Text } from '@/components/Text';
-import { Button, Chip, ErrorText, Field, Icon, icons, styles } from '@/components/ui';
+import { Button, Chip, Empty, ErrorText, Field, Icon, icons, LoadFailed, styles, useDiscardGuard } from '@/components/ui';
 import { colors, radius, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { listGroups } from '@/lib/groups';
@@ -34,11 +34,19 @@ export default function Sell() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    listGroups('class').then(setClasses).catch(() => {});
+  const [state, setState] = useState<'loading' | 'failed' | 'gone' | 'ready'>(id ? 'loading' : 'ready');
+  // What the form held when it opened, to tell whether anything would be lost by leaving.
+  const [start, setStart] = useState<string | null>(null);
+  const now = JSON.stringify([title, price, category, condition, pickup, description, classId, photos.map((p) => p.path ?? p.uri)]);
+  useEffect(() => { if (state === 'ready') setStart((s) => s ?? now); }, [state, now]);
+  const guard = useDiscardGuard(state === 'ready' && start !== null && start !== now, "What you've changed in this listing won't be saved.");
+
+  const load = useCallback(async () => {
     if (!id) return;
-    loadListing(id).then((l) => {
-      if (!l) return;
+    setState('loading');
+    try {
+      const l = await loadListing(id);
+      if (!l || l.seller_id !== profile?.id) return setState('gone');
       setTitle(l.title);
       setPrice(l.price_cents ? String(l.price_cents / 100) : '');
       setCategory(l.category);
@@ -47,8 +55,13 @@ export default function Sell() {
       setDescription(l.description ?? '');
       setClassId(l.class_group_id);
       setPhotos(l.image_paths.map((p) => ({ path: p })));
-    });
-  }, [id]);
+      setState('ready');
+    } catch {
+      setState('failed');
+    }
+  }, [id, profile?.id]);
+  useEffect(() => { listGroups('class').then(setClasses).catch(() => {}); }, []);
+  useEffect(() => { load(); }, [load]);
 
   async function addFromLibrary() {
     const [p] = await pickFromLibrary({ images: true });
@@ -83,13 +96,14 @@ export default function Sell() {
         image_paths,
       };
       if (id) {
-        const { error: e } = await supabase.from('listings').update(row).eq('id', id);
+        const { data, error: e } = await supabase.from('listings').update(row).eq('id', id).select('id');
         if (e) throw e;
-        router.back();
+        if (!data?.length) throw new Error('not_found');
+        guard.leave(() => router.back());
       } else {
         const { data, error: e } = await supabase.from('listings').insert({ ...row, seller_id: profile!.id }).select('id').single();
         if (e) throw e;
-        router.replace({ pathname: '/market/[id]', params: { id: data.id } });
+        guard.leave(() => router.replace({ pathname: '/market/[id]', params: { id: data.id } }));
       }
     } catch (e) {
       setError(friendlyError(e));
@@ -98,9 +112,13 @@ export default function Sell() {
     }
   }
 
+  if (state === 'failed') return <LoadFailed onRetry={load} />;
+  if (state === 'gone') return <Empty title="This listing can't be edited" body="It may have been removed, or it belongs to someone else." action={{ label: 'Back to Marketplace', onPress: () => router.replace('/market') }} />;
+  if (state === 'loading') return <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} />;
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Stack.Screen options={{ title: id ? 'Edit listing' : 'Sell something' }} />
+      {guard.dialog}
       <ScrollView style={styles.screen} contentContainerStyle={{ padding: space(4), paddingBottom: space(16) }} keyboardShouldPersistTaps="handled">
         <Text style={styles.label}>Photos ({photos.length}/{MAX_PHOTOS})</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space(2), paddingBottom: space(4) }}>
@@ -115,8 +133,8 @@ export default function Sell() {
           ) : null}
         </ScrollView>
 
-        <Field label="Title" value={title} onChangeText={setTitle} maxLength={80} placeholder="Calculus textbook, 8th edition" />
-        <Field label="Price" value={price} onChangeText={setPrice} keyboardType="decimal-pad" placeholder="Leave empty for free" hint="In dollars. Payment happens in person." />
+        <Field label="Title" value={title} onChangeText={(v) => { setTitle(v); setError(null); }} maxLength={80} placeholder="Calculus textbook, 8th edition" />
+        <Field label="Price" value={price} onChangeText={(v) => { setPrice(v); setError(null); }} keyboardType="decimal-pad" placeholder="Leave empty for free" hint="In dollars. Payment happens in person." />
 
         <Text style={styles.label}>Category</Text>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space(2), marginBottom: space(4) }}>

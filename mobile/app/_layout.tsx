@@ -9,6 +9,7 @@ import 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { View } from 'react-native';
 import { LaunchSplash } from '@/components/LaunchSplash';
+import { LoadFailed } from '@/components/ui';
 import { warmUpPicker } from '@/lib/media';
 import { registerForPush, setUpPushHandling } from '@/lib/push';
 import { colors, fonts } from '@/constants/theme';
@@ -42,7 +43,7 @@ export default function RootLayout() {
 }
 
 function RootStack() {
-  const { loading, session, profile } = useSession();
+  const { loading, session, profile, offline, retry } = useSession();
   // Bundled fonts (no network). If loading fails the app still opens in the system font.
   const [fontsLoaded, fontError] = useFonts({
     Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold,
@@ -50,10 +51,15 @@ function RootStack() {
   });
   const fontsReady = fontsLoaded || !!fontError;
 
-  const appReady = !loading && fontsReady && !(session && !profile);
+  const noConnection = !loading && offline && !profile;
+  const appReady = !loading && fontsReady && (noConnection || !(session && !profile));
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      {appReady ? <AppStack /> : null}
+      {!appReady ? null : noConnection ? (
+        <View style={{ flex: 1, justifyContent: 'center' }}>
+          <LoadFailed message="Check your internet. This opens by itself once you're back online." onRetry={retry} />
+        </View>
+      ) : <AppStack />}
       <LaunchSplash ready={appReady} fontsReady={fontsReady} />
     </View>
   );
@@ -62,15 +68,17 @@ function RootStack() {
 function AppStack() {
   const { session, profile, needsCode } = useSession();
   const signedIn = !!session && !!profile;
-  const ready = signedIn && profile!.onboarded && !profile!.banned_at && !needsCode;
+  const banned = signedIn && !!profile!.banned_at;
+  const ready = signedIn && profile!.onboarded && !banned && !needsCode;
 
   // Keep people on the right screen when their sign-in state changes.
   const segments = useSegments();
   useEffect(() => {
     const here = segments[0] as string | undefined;
     if (signedIn && needsCode && here !== 'mfa-verify') router.replace('/mfa-verify');
-    else if (ready && (here === 'mfa-verify' || here === '(auth)' || here === 'onboarding')) router.replace('/');
-  }, [signedIn, needsCode, ready, segments]);
+    else if (banned && !needsCode && here !== 'banned' && here !== 'contact') router.replace('/banned');
+    else if (ready && (here === 'banned' || here === 'mfa-verify' || here === '(auth)' || here === 'onboarding')) router.replace('/');
+  }, [signedIn, needsCode, ready, banned, segments]);
 
   // Push: open the right screen when a notification is tapped, and register this phone once signed in.
   useEffect(() => {
@@ -130,10 +138,13 @@ function AppStack() {
       <Stack.Protected guard={!session}>
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && !ready && !needsCode}>
+      <Stack.Protected guard={signedIn && !ready && !banned && !needsCode}>
         <Stack.Screen name="onboarding" options={{ title: 'Set up your profile', headerBackVisible: false }} />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && !needsCode}>
+      <Stack.Protected guard={banned && !needsCode}>
+        <Stack.Screen name="banned" options={{ headerShown: false }} />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && !banned && !needsCode}>
         <Stack.Screen name="crop" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'fade' }} />
       </Stack.Protected>
       <Stack.Screen name="contact" options={{ title: 'Contact us' }} />

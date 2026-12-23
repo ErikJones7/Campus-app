@@ -1,10 +1,10 @@
 import { router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, View } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { GroupAvatar } from '@/components/Pages';
 import { Text } from '@/components/Text';
-import { Button, Empty, ErrorText, Icon, icons, styles } from '@/components/ui';
+import { Button, Empty, Icon, icons, LoadFailed, RetryBar, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { formatTime, weekdayLabel } from '@/lib/groups';
@@ -29,7 +29,6 @@ export default function Notifications() {
       markAllRead();
     } catch (e) {
       setError(friendlyError(e));
-      setItems((c) => c ?? []);
     }
   }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -65,19 +64,22 @@ export default function Notifications() {
         data={items ?? []}
         keyExtractor={(n) => n.id}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
-        ListHeaderComponent={<ErrorText>{error}</ErrorText>}
-        ListEmptyComponent={items === null ? undefined : <Empty title="You're all caught up" body="Friend requests, replies and reminders show up here." />}
+        ListHeaderComponent={items ? <RetryBar message={error} onRetry={load} /> : undefined}
+        ListEmptyComponent={items === null ? (error ? <LoadFailed message={error} onRetry={load} /> : <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} />) : <Empty title="You're all caught up" body="Friend requests, replies and reminders show up here." />}
         renderItem={({ item }) => <Row n={item} answered={answered[item.id]} onRespond={(a) => respond(item, a)} />}
       />
     </View>
   );
 }
 
+const HIDDEN_WORDS: Record<string, string> = { post: 'post', comment: 'reply', story: 'story', listing: 'listing', event: 'event', group: 'page', profile: 'profile text', honor: 'award', message: 'message' };
+
 function describe(n: AppNotification): { text: string; bold: string; target: () => void } {
   const who = n.actor?.display_name ?? 'Someone';
   const others = n.count > 1 ? ` and ${n.count - 1} ${n.count - 1 === 1 ? 'other' : 'others'}` : '';
   const toPost = () => n.post_id && router.push({ pathname: '/post/[id]', params: { id: n.post_id } });
   const toUser = () => n.actor_id && router.push({ pathname: '/user/[id]', params: { id: n.actor_id } });
+  const toGroup = () => n.group_id && router.push({ pathname: '/group/[id]', params: { id: n.group_id } });
   switch (n.kind) {
     case 'friend_request': return { bold: who, text: ' sent you a friend request', target: toUser };
     case 'friend_accept': return { bold: who, text: ' accepted your friend request', target: toUser };
@@ -100,14 +102,49 @@ function describe(n: AppNotification): { text: string; bold: string; target: () 
         target: () => n.group_id && router.push({ pathname: '/group/[id]', params: { id: n.group_id } }),
       };
     }
-    default: return { bold: who, text: '', target: () => {} };
+    case 'event_canceled':
+      return { bold: n.event?.title ?? 'An event', text: ' is canceled', target: () => n.event_id && router.push({ pathname: '/event/[id]', params: { id: n.event_id } }) };
+    case 'mod_report':
+      return { bold: n.count > 1 ? `${n.count} new reports` : 'New report', text: ' to review', target: () => router.push('/moderation') };
+    case 'mod_request':
+      return {
+        bold: n.group?.name ?? 'A page',
+        text: n.detail === 'leader' ? ': someone is asking to lead it' : ' is a new page to verify',
+        target: () => (n.detail === 'leader' ? router.push({ pathname: '/moderation', params: { tab: 'leaders' } }) : toGroup()),
+      };
+    case 'content_hidden':
+      return { bold: `Your ${HIDDEN_WORDS[n.detail ?? ''] ?? 'post'}`, text: ' was taken down by a moderator for breaking the Community Guidelines', target: () => (n.post_id ? toPost() : router.push('/contact')) };
+    case 'report_result':
+      return {
+        bold: 'Thanks for your report',
+        text: n.detail === 'actioned' ? '. A moderator took it down' : ". A moderator looked and it doesn't break the rules",
+        target: () => {},
+      };
+    case 'leader_request':
+      return {
+        bold: n.group?.name ?? 'A page',
+        text: n.detail === 'approved' ? ': you now run this page' : n.detail === 'handed_over' ? `: ${who} handed this page to you` : ": your request to lead it wasn't approved",
+        target: toGroup,
+      };
+    case 'join_request':
+      return n.detail === 'asked'
+        ? { bold: who + others, text: ` asked to join ${n.group?.name ?? 'your team'}`, target: () => n.group_id && router.push({ pathname: '/group/[id]', params: { id: n.group_id, tab: 'members' } }) }
+        : { bold: n.group?.name ?? 'The team', text: n.detail === 'approved' ? ": you're on the roster" : ": your request to join wasn't approved", target: toGroup };
+    case 'game_check':
+      return {
+        bold: 'Is this game over?',
+        text: n.game ? ` ${n.group?.name ?? 'Your team'} vs ${n.game.opponent} is still marked live` : ' A game is still marked live',
+        target: () => n.group_id && n.game_id && router.push({ pathname: '/game/edit', params: { team: n.group_id, id: n.game_id } }),
+      };
+    default: return { bold: 'Something new', text: ' on your account', target: () => {} };
   }
 }
 
 function Row({ n, answered, onRespond }: { n: AppNotification; answered?: 'accepted' | 'declined'; onRespond: (accept: boolean) => void }) {
   const d = describe(n);
   const unread = !n.read_at;
-  const useGroup = (n.kind === 'page_post' || n.kind === 'score') && n.group;
+  const useGroup = n.group && ['page_post', 'score', 'mod_request', 'leader_request', 'game_check'].includes(n.kind) || (n.kind === 'join_request' && n.detail !== 'asked' && n.group);
+  const sign = n.kind === 'event_reminder' || n.kind === 'event_canceled' ? icons.calendar : ['mod_report', 'content_hidden', 'report_result'].includes(n.kind) ? icons.shield : null;
   return (
     <Pressable
       onPress={d.target}
@@ -117,9 +154,9 @@ function Row({ n, answered, onRespond }: { n: AppNotification; answered?: 'accep
     >
       {useGroup ? (
         <GroupAvatar group={{ ...n.group!, code: null }} size={44} round />
-      ) : n.kind === 'event_reminder' ? (
+      ) : sign ? (
         <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={icons.calendar} color={colors.accentInk} />
+          <Icon name={sign} color={colors.accentInk} />
         </View>
       ) : (
         <Avatar path={n.actor?.avatar_path} name={n.actor?.display_name} size={44} />

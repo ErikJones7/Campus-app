@@ -1,5 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { unregisterPush } from './push';
 import { supabase } from './supabase';
 import { PROFILE_COLUMNS, type Profile, type School } from './types';
@@ -11,12 +13,23 @@ type SessionState = {
   school: School | null;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
+  /** True when the account couldn't be loaded and nothing is saved on this phone to show instead. */
+  offline: boolean;
+  retry: () => Promise<void>;
   /** Two-step sign-in: true when this account has an authenticator set up but this session hasn't entered a code yet. */
   needsCode: boolean;
   /** True when this session has passed two-step sign-in. */
   mfaVerified: boolean;
   refreshMfa: () => Promise<void>;
 };
+
+// The last profile that loaded, kept on this phone so the app still opens without signal.
+const SAVED_PROFILE = 'campus.profile';
+const START_TIMEOUT = 10_000;
+
+function withTimeout<T>(p: PromiseLike<T>, ms: number): Promise<T> {
+  return Promise.race([Promise.resolve(p), new Promise<T>((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+}
 
 const Ctx = createContext<SessionState | null>(null);
 
@@ -27,6 +40,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [school, setSchool] = useState<School | null>(null);
   const [needsCode, setNeedsCode] = useState(false);
   const [mfaVerified, setMfaVerified] = useState(false);
+  const [offline, setOffline] = useState(false);
+  // The account on screen came from this phone's saved copy, so keep trying for the live one.
+  const [stale, setStale] = useState(false);
+  const busy = useRef(false);
 
   const refreshMfa = useCallback(async () => {
     const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -38,14 +55,29 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!s) {
       setProfile(null);
       setSchool(null);
+      setOffline(false);
+      setStale(false);
       return;
     }
-    const [{ data: p }, { data: st }] = await Promise.all([
+    const [{ data: p, error }, { data: st, error: stError }] = await Promise.all([
       supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', s.user.id).maybeSingle(),
       supabase.rpc('my_account_status'),
     ]);
+    if (error || stError) {
+      const saved = await AsyncStorage.getItem(SAVED_PROFILE).then((v) => (v ? JSON.parse(v) : null)).catch(() => null);
+      if (saved?.profile?.id === s.user.id) {
+        setProfile((cur) => cur ?? saved.profile);
+        setSchool((cur) => cur ?? saved.school);
+        setStale(true);
+        setOffline(false);
+      } else setOffline(true);
+      return;
+    }
     const priv = (Array.isArray(st) ? st[0] : st) ?? {};
-    setProfile(p ? ({ ...(p as object), ...priv } as Profile) : null);
+    const next = p ? ({ ...(p as object), ...priv } as Profile) : null;
+    setProfile(next);
+    setOffline(false);
+    setStale(false);
     if (p) {
       const { data: sc } = await supabase
         .from('schools')
@@ -53,18 +85,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         .eq('id', p.school_id)
         .maybeSingle();
       setSchool((sc as School) ?? null);
+      AsyncStorage.setItem(SAVED_PROFILE, JSON.stringify({ profile: next, school: sc ?? null })).catch(() => {});
     }
   }, []);
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!active) return;
-      setSession(data.session);
-      if (data.session) await refreshMfa().catch(() => {});
-      await loadProfile(data.session);
-      setLoading(false);
-    });
+    (async () => {
+      try {
+        const { data } = await withTimeout(supabase.auth.getSession(), START_TIMEOUT);
+        if (!active) return;
+        setSession(data.session);
+        if (data.session) await withTimeout(refreshMfa(), START_TIMEOUT).catch(() => {});
+        await withTimeout(loadProfile(data.session), START_TIMEOUT);
+      } catch {
+        if (active) setOffline(true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
     const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
       // Deferred so the queries don't run inside the auth callback. Two-step status and the profile
       // load first, then the session switches, so the app moves straight from sign-in to the right
@@ -87,15 +126,42 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await loadProfile(data.session);
   }, [loadProfile]);
 
+  const retry = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try {
+      const { data } = await withTimeout(supabase.auth.getSession(), START_TIMEOUT);
+      if (data.session) await withTimeout(refreshMfa(), START_TIMEOUT).catch(() => {});
+      await withTimeout(loadProfile(data.session), START_TIMEOUT);
+      setSession(data.session);
+      if (!data.session) setOffline(false);
+    } catch {
+      // Still no connection. The timer below tries again.
+    } finally {
+      busy.current = false;
+    }
+  }, [loadProfile, refreshMfa]);
+
+  // Recover without a tap once the connection is back, and notice a ban or mute when the app is reopened.
+  useEffect(() => {
+    const timer = offline || stale ? setInterval(retry, 6000) : null;
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') retry(); });
+    return () => {
+      if (timer) clearInterval(timer);
+      sub.remove();
+    };
+  }, [offline, stale, retry]);
+
   const signOut = useCallback(async () => {
     await unregisterPush().catch(() => {});
+    await AsyncStorage.removeItem(SAVED_PROFILE).catch(() => {});
     await supabase.auth.signOut();
     setProfile(null);
     setSchool(null);
   }, []);
 
   return (
-    <Ctx.Provider value={{ loading, session, profile, school, refreshProfile, signOut, needsCode, mfaVerified, refreshMfa }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ loading, session, profile, school, refreshProfile, signOut, needsCode, mfaVerified, refreshMfa, offline, retry }}>{children}</Ctx.Provider>
   );
 }
 

@@ -298,7 +298,8 @@ export type CampusEvent = {
 export type Rsvp = 'going' | 'interested' | null;
 export type Ticket = { id: string; event_id: string; code: string; status: 'valid' | 'used' | 'canceled'; checked_in_at: string | null };
 
-export type NotificationKind = 'friend_request' | 'friend_accept' | 'reply' | 'like' | 'mention' | 'message' | 'event_reminder' | 'page_post' | 'score';
+export type NotificationKind = 'friend_request' | 'friend_accept' | 'reply' | 'like' | 'mention' | 'message' | 'event_reminder' | 'page_post' | 'score'
+  | 'event_canceled' | 'mod_report' | 'mod_request' | 'content_hidden' | 'report_result' | 'leader_request' | 'join_request' | 'game_check';
 export type AppNotification = {
   id: string;
   kind: NotificationKind;
@@ -309,6 +310,7 @@ export type AppNotification = {
   group_id: string | null;
   game_id: string | null;
   count: number;
+  detail?: string | null;
   created_at: string;
   read_at: string | null;
   actor?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'handle'> | null;

@@ -19,6 +19,12 @@ export function friendlyError(err: unknown): string {
   if (msg.includes('final_needs_score')) return 'Enter both scores for a final result.';
   if (msg.includes('already_leader')) return 'You already lead this page.';
   if (msg.includes('cannot_merge')) return 'Those pages can\'t be merged. They must be the same kind at the same school.';
+  if (msg.includes('own_content')) return 'This is about you, so another moderator or the owner has to decide.';
+  if (msg.includes('last_leader')) return 'You are the only one running this page. Hand it over first, or make someone else a leader.';
+  if (msg.includes('not_a_member')) return 'They need to join the page first.';
+  if (msg.includes('game_not_started')) return "This game hasn't started yet, so it can't be live or final.";
+  if (msg.includes('not_a_team')) return "This team page isn't available, so its games can't be changed.";
+  if (msg.includes('under_review')) return "This post is being reviewed by a moderator, so it can't be edited right now.";
   if (msg.includes('bad_pinned_post')) return 'You can only pin your own posts from the school feed.';
   if (msg.includes('bad_image_path')) return 'That photo couldn\'t be used. Pick it again.';
   if (msg.includes('bad_image')) return 'That image couldn\'t be used. Upload it again.';
@@ -44,6 +50,10 @@ export function friendlyError(err: unknown): string {
   if (msg.includes('signup_rejected')) return 'That email can\'t be used to join.';
   if (msg.includes('Token has expired') || msg.includes('otp_expired') || msg.includes('invalid')) return 'That code is wrong or has expired. Request a new one.';
   if (msg.includes('rate limit') || msg.includes('over_email_send_rate_limit')) return 'Too many tries. Wait a minute and try again.';
-  if (msg.includes('Network request failed') || msg.includes('Failed to fetch')) return 'No connection. Check your internet and try again.';
-  return msg || 'Something went wrong. Please try again.';
+  if (msg.includes('Network request failed') || msg.includes('Failed to fetch') || msg.includes('Load failed')) return 'No connection. Check your internet and try again.';
+  if (/timeout|timed out|aborted/i.test(msg)) return 'That took too long. Check your internet and try again.';
+  if (/JWT|session/i.test(msg)) return 'Your sign-in ran out. Sign out and back in.';
+  // Anything else is written for developers, so keep it out of sight and in the log.
+  if (msg) console.warn('Unexpected error:', msg);
+  return 'Something went wrong. Please try again.';
 }

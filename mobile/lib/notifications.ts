@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import type { AppNotification, NotificationKind } from './types';
 
 export const NOTIFICATION_SELECT =
-  'id, kind, actor_id, post_id, chat_id, event_id, group_id, game_id, count, created_at, read_at, ' +
+  'id, kind, actor_id, post_id, chat_id, event_id, group_id, game_id, count, detail, created_at, read_at, ' +
   'actor:profiles!notifications_actor_id_fkey(id, display_name, avatar_path, handle), ' +
   'group:groups(id, name, avatar_path, kind), event:events(id, title, starts_at, location), ' +
   'game:games(id, opponent, status, our_score, their_score)';
@@ -34,6 +34,13 @@ export const KIND_SETTINGS: { key: NotificationKind; label: string; hint: string
   { key: 'page_post', label: 'Page announcements', hint: 'From teams and clubs you follow or are in' },
   { key: 'score', label: 'Live scores', hint: 'Score updates for teams you follow' },
   { key: 'event_reminder', label: 'Event reminders', hint: 'An hour before events you are going to' },
+  { key: 'event_canceled', label: 'Canceled events', hint: 'An event you said you would go to is canceled' },
+  { key: 'join_request', label: 'Roster requests', hint: 'Requests to join your team, and answers to yours' },
+];
+// Only moderators get these.
+export const MOD_KIND_SETTINGS: typeof KIND_SETTINGS = [
+  { key: 'mod_report', label: 'New reports', hint: 'Something was reported or flagged at your school' },
+  { key: 'mod_request', label: 'Pages and leaders', hint: 'A new page to verify, or someone asking to lead one' },
 ];
 
 export type NotificationSettings = {
