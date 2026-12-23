@@ -377,9 +377,9 @@ function Bubble({ m, mine, showName, showAvatar, sender, onLongPress }: {
       {!mine ? <View style={{ width: 28 }}>{showAvatar ? <Avatar path={sender?.avatar_path} name={sender?.display_name} size={28} /> : null}</View> : null}
       <Pressable onLongPress={onLongPress} delayLongPress={350} accessibilityHint="Hold for options" style={{ maxWidth: '78%', opacity: m.pending === 'sending' ? 0.6 : 1 }}>
         {showName ? <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 2, marginLeft: space(3) }}>{sender?.display_name ?? 'Student'}</Text> : null}
-        {m.listing_id ? <ListingCard id={m.listing_id} /> : null}
-        {hasMedia ? <ChatMedia m={m} /> : null}
-        {m.file_path || (m.pending && m.file_name) ? <ChatFile m={m} mine={mine} /> : null}
+        {m.listing_id ? <ListingCard id={m.listing_id} onLongPress={onLongPress} /> : null}
+        {hasMedia ? <ChatMedia m={m} onLongPress={onLongPress} /> : null}
+        {m.file_path || (m.pending && m.file_name) ? <ChatFile m={m} mine={mine} onLongPress={onLongPress} /> : null}
         {m.body ? (
           <View style={{ backgroundColor: mine ? colors.primary : colors.surface, borderRadius: 20, paddingHorizontal: space(3.5), paddingVertical: space(2), marginTop: hasMedia ? 2 : 0 }}>
             <Text selectable style={{ color: mine ? colors.primaryText : colors.text, fontSize: 16, lineHeight: 21 }}>{m.body}</Text>
@@ -393,7 +393,8 @@ function Bubble({ m, mine, showName, showAvatar, sender, onLongPress }: {
   );
 }
 
-function ChatMedia({ m }: { m: Message }) {
+// Photos, videos and files take taps of their own, so each one passes a long press on to the message menu.
+function ChatMedia({ m, onLongPress }: { m: Message; onLongPress: () => void }) {
   const urls = useSignedUrls('chat-media', m.video_path ? [m.video_poster_path] : m.image_paths);
   const [playing, setPlaying] = useState(false);
   if (m.video_path) {
@@ -402,7 +403,7 @@ function ChatMedia({ m }: { m: Message }) {
         {playing ? (
           <ChatVideo path={m.video_path} />
         ) : (
-          <Pressable onPress={() => setPlaying(true)} accessibilityRole="button" accessibilityLabel="Play video" style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Pressable onPress={() => setPlaying(true)} onLongPress={onLongPress} delayLongPress={350} accessibilityRole="button" accessibilityLabel="Play video" accessibilityHint="Hold for options" style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             {urls[0] ? <Image source={{ uri: urls[0] }} style={{ position: 'absolute', inset: 0 } as never} contentFit="cover" accessibilityIgnoresInvertColors /> : null}
             <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
               <Icon name={icons.play} color="#fff" size={26} />
@@ -416,7 +417,7 @@ function ChatMedia({ m }: { m: Message }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 2, width: n === 1 ? 240 : 242, borderRadius: 16, overflow: 'hidden' }}>
       {m.image_paths.map((p, i) => (
-        <Pressable key={p} onPress={() => urls[i] && WebBrowser.openBrowserAsync(urls[i]!)} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${i + 1} of ${n}`}>
+        <Pressable key={p} onPress={() => urls[i] && WebBrowser.openBrowserAsync(urls[i]!)} onLongPress={onLongPress} delayLongPress={350} accessibilityHint="Hold for options" accessibilityRole="imagebutton" accessibilityLabel={`Photo ${i + 1} of ${n}`}>
           <Image
             source={urls[i] ? { uri: urls[i]! } : undefined}
             style={{ width: n === 1 ? 240 : 120, height: n === 1 ? 300 : 120, backgroundColor: colors.surface }}
@@ -438,7 +439,7 @@ function LoadedVideo({ url }: { url: string }) {
   return <VideoView player={player} style={{ flex: 1 }} contentFit="contain" nativeControls />;
 }
 
-function ChatFile({ m, mine }: { m: Message; mine: boolean }) {
+function ChatFile({ m, mine, onLongPress }: { m: Message; mine: boolean; onLongPress: () => void }) {
   async function open() {
     if (!m.file_path) return;
     const [url] = await signedUrls('chat-media', [m.file_path]);
@@ -447,6 +448,9 @@ function ChatFile({ m, mine }: { m: Message; mine: boolean }) {
   return (
     <Pressable
       onPress={open}
+      onLongPress={onLongPress}
+      delayLongPress={350}
+      accessibilityHint="Hold for options"
       accessibilityRole="button"
       accessibilityLabel={`Open file ${m.file_name ?? ''}`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(3), borderRadius: 16, backgroundColor: mine ? colors.primarySoft : colors.surface, marginBottom: 2, minWidth: 200 }}
@@ -461,7 +465,7 @@ function ChatFile({ m, mine }: { m: Message; mine: boolean }) {
 }
 
 // The listing a "Message seller" chat started from.
-function ListingCard({ id }: { id: string }) {
+function ListingCard({ id, onLongPress }: { id: string; onLongPress?: () => void }) {
   const [l, setL] = useState<{ title: string; price_cents: number | null; image_paths: string[]; status: string } | null>(null);
   useEffect(() => {
     supabase.from('listings').select('title, price_cents, image_paths, status').eq('id', id).maybeSingle().then(({ data }) => setL(data as never));
@@ -471,6 +475,8 @@ function ListingCard({ id }: { id: string }) {
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/market/[id]', params: { id } })}
+      onLongPress={onLongPress}
+      delayLongPress={350}
       accessibilityRole="button"
       accessibilityLabel={`Listing: ${l.title}`}
       style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(2), borderRadius: radius + 4, borderWidth: 1, borderColor: colors.border, marginBottom: 2, backgroundColor: colors.card, minWidth: 220 }}

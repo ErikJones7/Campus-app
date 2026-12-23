@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image as RNImage, Pressable, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture, usePinchGesture, useSimultaneousGestures } from 'react-native-gesture-handler';
@@ -13,7 +13,9 @@ import { cropInput, finishCrop, SHAPES } from '@/lib/media';
 // Frame the photo inside the exact shape it will be shown in: tall for stories,
 // round for profile pictures, wide for banners, 4:5 for posts. Drag to move, pinch to zoom.
 export default function Crop() {
-  const input = useMemo(() => cropInput(), []);
+  const { n } = useLocalSearchParams<{ n: string }>();
+  const id = Number(n);
+  const input = useMemo(() => cropInput(id), [id]);
   const { width: sw, height: sh } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [size, setSize] = useState<{ w: number; h: number } | null>(input?.width && input?.height ? { w: input.width, h: input.height } : null);
@@ -26,7 +28,7 @@ export default function Crop() {
     }
     if (!size) RNImage.getSize(input.uri, (w, h) => setSize({ w, h }), () => setSize({ w: 1000, h: 1000 }));
     // If the screen is closed without choosing, the waiting caller gets "nothing".
-    return () => finishCrop(null);
+    return () => finishCrop(id, null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -111,8 +113,9 @@ export default function Crop() {
       if (width > shape.maxWidth) ctx.resize({ width: shape.maxWidth });
       const img = await ctx.renderAsync();
       const out = await img.saveAsync({ compress: 0.82, format: SaveFormat.JPEG });
-      finishCrop({ uri: out.uri, width: out.width, height: out.height });
+      // Close this screen first, so the next photo's crop screen isn't the one that gets closed.
       router.back();
+      finishCrop(id, { uri: out.uri, width: out.width, height: out.height });
     } catch {
       setBusy(false);
     }

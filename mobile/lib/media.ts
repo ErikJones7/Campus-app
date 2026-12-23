@@ -138,25 +138,28 @@ export function warmUpPicker() {
 // ---------- Cropping ----------
 // The crop screen is a route; this hands it the photo and waits for the result.
 type CropResult = { uri: string; width: number; height: number } | null;
-let pending: ((r: CropResult) => void) | null = null;
-let pendingInput: { uri: string; width?: number; height?: number; shape: CropShape } | null = null;
+type CropRequest = { id: number; uri: string; width?: number; height?: number; shape: CropShape; resolve: (r: CropResult) => void };
+// Each request keeps its own id: with several photos the next crop opens while the last one is still
+// closing, and a closing screen must only answer for its own photo.
+let current: CropRequest | null = null;
+let nextId = 1;
 
 export function cropPhoto(p: { uri: string; width?: number; height?: number }, shape: CropShape): Promise<CropResult> {
-  pending?.(null);
-  pendingInput = { ...p, shape };
+  current?.resolve(null);
   return new Promise((resolve) => {
-    pending = resolve;
-    router.push('/crop');
+    const id = nextId++;
+    current = { id, uri: p.uri, width: p.width, height: p.height, shape, resolve };
+    router.push({ pathname: '/crop', params: { n: String(id) } });
   });
 }
-export function cropInput() {
-  return pendingInput;
+export function cropInput(id: number): Omit<CropRequest, 'resolve'> | null {
+  return current?.id === id ? current : null;
 }
-export function finishCrop(r: CropResult) {
-  const done = pending;
-  pending = null;
-  pendingInput = null;
-  done?.(r);
+export function finishCrop(id: number, r: CropResult) {
+  if (current?.id !== id) return;
+  const done = current.resolve;
+  current = null;
+  done(r);
 }
 
 // Pick one photo and crop it to a shape. Used by profile pictures, banners and page photos.

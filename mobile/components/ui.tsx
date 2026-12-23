@@ -1,5 +1,6 @@
+import { useNavigation, usePreventRemove } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { Text, TextInput } from '@/components/Text';
 import { colors, radius, radiusLarge, space, tap, T, themed } from '@/constants/theme';
@@ -29,6 +30,7 @@ export const icons = {
   verified: { ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' },
   trophy: { ios: 'trophy', android: 'emoji_events', web: 'emoji_events' },
   calendar: { ios: 'calendar', android: 'event', web: 'event' },
+  clock: { ios: 'clock', android: 'schedule', web: 'schedule' },
   location: { ios: 'mappin.and.ellipse', android: 'place', web: 'place' },
   chevron: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
   search: { ios: 'magnifyingglass', android: 'search', web: 'search' },
@@ -85,13 +87,13 @@ export function Button({
 }: {
   title: string;
   onPress: () => void;
-  kind?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'accent';
+  kind?: 'primary' | 'secondary' | 'danger' | 'ghost' | 'dangerGhost' | 'accent';
   loading?: boolean;
   disabled?: boolean;
   style?: ViewStyle;
 }) {
   const bg = kind === 'primary' ? colors.primary : kind === 'accent' ? colors.accent : kind === 'danger' ? colors.danger : kind === 'secondary' ? colors.card : 'transparent';
-  const fg = kind === 'primary' || kind === 'danger' ? colors.primaryText : kind === 'accent' ? colors.accentText : kind === 'ghost' ? colors.primary : colors.text;
+  const fg = kind === 'primary' || kind === 'danger' ? colors.primaryText : kind === 'accent' ? colors.accentText : kind === 'ghost' ? colors.primary : kind === 'dangerGhost' ? colors.danger : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -160,12 +162,84 @@ export function ErrorText({ children }: { children?: string | null }) {
   return <Text style={styles.error}>{children}</Text>;
 }
 
-export function Empty({ title, body }: { title: string; body?: string }) {
+// A calm confirmation: "Group chat is on." Problems use ErrorText instead.
+export function NoticeText({ children }: { children?: string | null }) {
+  if (!children) return null;
+  return <Text accessibilityLiveRegion="polite" style={styles.notice}>{children}</Text>;
+}
+
+export function Empty({ title, body, action }: { title: string; body?: string; action?: { label: string; onPress: () => void } }) {
   return (
     <View style={{ padding: space(10), alignItems: 'center' }}>
       <Text style={[T.section, { textAlign: 'center' }]}>{title}</Text>
       {body ? <Text style={[T.small, { marginTop: space(2), textAlign: 'center', maxWidth: 300 }]}>{body}</Text> : null}
+      {action ? <Button title={action.label} onPress={action.onPress} style={{ marginTop: space(4), minHeight: 44 }} /> : null}
     </View>
+  );
+}
+
+// Shown in place of a list or form that couldn't load, so it never looks empty or blank.
+export function LoadFailed({ message, onRetry }: { message?: string | null; onRetry: () => void }) {
+  return <Empty title="Couldn't load this" body={message ?? 'Check your internet and try again.'} action={{ label: 'Try again', onPress: onRetry }} />;
+}
+
+// A one-line version for the top of a list that still shows older content.
+export function RetryBar({ message, onRetry }: { message?: string | null; onRetry: () => void }) {
+  if (!message) return null;
+  return (
+    <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(2) }}>
+      <Text style={{ flex: 1, color: colors.danger, fontSize: 14 }}>{message}</Text>
+      <Button title="Try again" kind="secondary" onPress={onRetry} style={{ minHeight: 44, paddingHorizontal: space(4) }} />
+    </View>
+  );
+}
+
+// Asks before throwing away something unsaved, however the screen is closed (button, swipe or back).
+// Render `dialog`, and leave through `leave()` once the work is saved.
+export function useDiscardGuard(dirty: boolean, body = "What you've written will be lost.") {
+  const navigation = useNavigation();
+  const [asked, setAsked] = useState<{ go: () => void } | null>(null);
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
+  usePreventRemove(dirty && !leaving, ({ data }) => setAsked({ go: () => navigation.dispatch(data.action) }));
+  useEffect(() => {
+    if (!leaving) return;
+    // Wait for the guard above to switch off before leaving.
+    const t = setTimeout(leaving.go, 0);
+    return () => clearTimeout(t);
+  }, [leaving]);
+  const dialog = (
+    <Confirm
+      visible={!!asked}
+      title="Discard your changes?"
+      body={body}
+      confirmLabel="Discard"
+      cancelLabel="Keep editing"
+      destructive
+      onCancel={() => setAsked(null)}
+      onConfirm={() => {
+        const next = asked;
+        setAsked(null);
+        if (next) setLeaving(next);
+      }}
+    />
+  );
+  return { dialog, leave: (go: () => void) => setLeaving({ go }) };
+}
+
+// The app's own switch, so both states are easy to see on every phone and in the browser.
+export function Toggle({ value, onValueChange, label, disabled }: { value: boolean; onValueChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value, disabled: !!disabled }}
+      aria-checked={value}
+      disabled={disabled}
+      onPress={() => onValueChange(!value)}
+      hitSlop={8}
+      style={{ width: 52, height: 32, borderRadius: 16, padding: 3, justifyContent: 'center', alignItems: value ? 'flex-end' : 'flex-start', backgroundColor: value ? colors.primary : colors.muted, opacity: disabled ? 0.5 : 1 }}>
+      <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: value ? colors.primaryText : '#FFFFFF' }} />
+    </Pressable>
   );
 }
 
@@ -209,8 +283,8 @@ export function ActionSheet({ visible, onClose, actions, title }: { visible: boo
 }
 
 // Confirm dialog (React Native's Alert has no buttons on web).
-export function Confirm({ visible, title, body, confirmLabel, destructive, onConfirm, onCancel }: {
-  visible: boolean; title: string; body?: string; confirmLabel: string; destructive?: boolean; onConfirm: () => void; onCancel: () => void;
+export function Confirm({ visible, title, body, confirmLabel, cancelLabel = 'Cancel', destructive, onConfirm, onCancel }: {
+  visible: boolean; title: string; body?: string; confirmLabel: string; cancelLabel?: string; destructive?: boolean; onConfirm: () => void; onCancel: () => void;
 }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
@@ -219,7 +293,7 @@ export function Confirm({ visible, title, body, confirmLabel, destructive, onCon
           <Text accessibilityRole="header" style={T.section}>{title}</Text>
           {body ? <Text style={{ marginTop: space(2), color: colors.muted, lineHeight: 20 }}>{body}</Text> : null}
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: space(2), marginTop: space(5) }}>
-            <Button title="Cancel" kind="secondary" onPress={onCancel} />
+            <Button title={cancelLabel} kind="secondary" onPress={onCancel} />
             <Button title={confirmLabel} kind={destructive ? 'danger' : 'primary'} onPress={onConfirm} />
           </View>
         </View>
@@ -288,6 +362,7 @@ export const styles = themed(() => ({
   card: { backgroundColor: colors.card, borderRadius: radius, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   row: { paddingHorizontal: space(4), paddingVertical: space(4), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line },
   error: { color: colors.danger, marginBottom: space(3), fontSize: 14 },
+  notice: { color: colors.success, marginTop: space(2), marginBottom: space(2), fontSize: 14 },
   backdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.card, borderTopLeftRadius: radiusLarge, borderTopRightRadius: radiusLarge, paddingBottom: space(8), paddingTop: space(2) },
   sheetTitle: { textAlign: 'center', color: colors.muted, paddingVertical: space(3), fontSize: 13 },
