@@ -84,13 +84,10 @@ export async function postStory(opts: {
   }
 }
 
+// The story's photo or video is erased by the server a few minutes later.
 export async function deleteStory(story: Story) {
   const { error } = await supabase.from('stories').delete().eq('id', story.id);
   if (error) throw error;
-  // Files are only removable by their uploader; a moderator deleting someone else's story leaves them to expire.
-  if (story.media_type === 'video' && story.image_path) await supabase.storage.from('post-videos').remove([story.image_path]);
-  else if (story.image_path) await supabase.storage.from('post-images').remove([story.image_path]);
-  if (story.poster_path) await supabase.storage.from('post-images').remove([story.poster_path]);
 }
 
 // Tells the poster you saw their story, and likes or unlikes it when `liked` is given.

@@ -5,18 +5,19 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { colors, fonts, radius, space } from '@/constants/theme';
-import { signedUrls, useSignedUrls } from '@/lib/images';
+import { photoAspect, signedUrls, useSignedUrls } from '@/lib/images';
 import { fileSizeLabel } from '@/lib/media';
 import type { Post } from '@/lib/types';
 import { Icon, icons } from './ui';
 
-// The photo grid, video or file under a post. Photos are shown at 4:5, the shape they were cropped to.
+// The photo grid, video or file under a post. Photos keep the shape they were cropped to.
 export function PostMedia({ post }: { post: Post }) {
   const urls = useSignedUrls('post-images', post.image_paths);
   if (post.video_path) return <PostVideo path={post.video_path} poster={post.video_poster_path ?? null} />;
   if (post.file_path) return <PostFile path={post.file_path} name={post.file_name ?? 'File'} size={post.file_size ?? null} />;
   if (!urls.length) return null;
   const one = urls.length === 1;
+  const aspect = photoAspect(post.image_paths[0]);
   return (
     <View style={{ width: '100%', alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: 2, marginTop: space(2.5), borderRadius: radius + 4, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, maxWidth: one ? 420 : undefined }}>
       {urls.map((u, i) =>
@@ -25,7 +26,7 @@ export function PostMedia({ post }: { post: Post }) {
             key={i}
             source={{ uri: u }}
             accessibilityLabel={`Photo ${i + 1} of ${urls.length}`}
-            style={{ width: one ? '100%' : '49.6%', aspectRatio: 4 / 5, backgroundColor: colors.surface }}
+            style={{ width: one ? '100%' : '49.6%', aspectRatio: aspect, backgroundColor: colors.surface }}
             transition={150}
             contentFit="cover"
           />

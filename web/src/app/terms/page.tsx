@@ -30,15 +30,8 @@ export default function Terms() {
         new account. We act on reports within 24 hours.
       </p>
 
-      <h2>Anonymous suggestions</h2>
-      <p>
-        Suggestions can be posted without your name showing to other students, including student ambassadors. Anonymous posts
-        are still linked to your account privately, follow the same rules, and can lead to a ban. We may disclose account
-        information when required by law or to prevent serious harm.
-      </p>
-
       <h2>Reporting and blocking</h2>
-      <p>Every post, comment, suggestion and profile can be reported from inside the app. You can block anyone; blocked people can&apos;t see you and you can&apos;t see them.</p>
+      <p>Every post, reply, story, message, listing, event, page and profile can be reported from inside the app. You can block anyone; blocked people can&apos;t see you and you can&apos;t see them.</p>
 
       <h2>Your content</h2>
       <p>

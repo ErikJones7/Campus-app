@@ -19,9 +19,34 @@
   --color-apricot-ink: #9A4A0C; /* 5.6:1 on cream */
   --color-danger: #B3261E;
   --color-warning: #9A5B00;
+  --color-success: #1E6B43;
+  --color-card: #FFFFFF;
+  --color-action: #1F4D3A;    /* filled buttons */
+  --color-on-action: #FFFFFF;
+  --color-on-danger: #FFFFFF;
 }
 
-:root { color-scheme: light; }
+:root { color-scheme: light dark; }
+/* The app's dark palette, following the device setting. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-cream: #0E1411;
+    --color-card: #151D19;
+    --color-ink: #E9F0EB;
+    --color-muted: #9BA9A1;
+    --color-line: #2A3631;
+    --color-evergreen: #8CCFAA;
+    --color-evergreen-dark: #A6DBBE;
+    --color-evergreen-soft: #1C2E25;
+    --color-apricot-ink: #FFB877;
+    --color-danger: #FF8A80;
+    --color-warning: #F0B85A;
+    --color-success: #7BD389;
+    --color-action: #8CCFAA;
+    --color-on-action: #0B1510;
+    --color-on-danger: #2A0F0C;
+  }
+}
 html { -webkit-text-size-adjust: 100%; }
 body { background: var(--color-cream); color: var(--color-ink); font-family: var(--font-sans); font-size: 16px; line-height: 1.55; }
 h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; letter-spacing: -0.01em; }
@@ -29,6 +54,19 @@ button, a, input, select, textarea, label { touch-action: manipulation; }
 :focus-visible { outline: 2px solid var(--color-evergreen); outline-offset: 2px; border-radius: 6px; }
 .tabular { font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+.link { min-height: 2.75rem; font-weight: 600; color: var(--color-evergreen); text-decoration: underline; text-decoration-color: var(--color-line); text-underline-offset: 4px; }
+.link:hover { text-decoration-color: currentColor; }
+
+/* On a phone each table row becomes a block, with the column name beside each value. */
+@media (max-width: 767px) {
+  .stack, .stack tbody, .stack tr, .stack td { display: block; }
+  .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .stack tr { padding: .75rem 0; }
+  .stack td { padding-block: .25rem; }
+  .stack td:empty { display: none; }
+  .stack td[data-label]::before { content: attr(data-label); display: block; font-size: 13px; font-weight: 400; color: var(--color-muted); }
+}
 
 .prose-page { max-width: 68ch; }
 .prose-page h2 { font-size: 1.25rem; font-weight: 600; margin-top: 2.25rem; margin-bottom: .5rem; }

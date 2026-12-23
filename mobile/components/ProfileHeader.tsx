@@ -12,7 +12,7 @@ import { Avatar } from './Avatar';
 import { Feed } from './Feed';
 import { Banner, VerifiedMark } from './Pages';
 import { PostCard } from './PostCard';
-import { Chip, Empty, Icon, icons, Segmented } from './ui';
+import { Button, Chip, Empty, Icon, icons, Segmented } from './ui';
 
 const LEVEL: Record<string, string> = { school: 'School', conference: 'Conference', regional: 'Regional', state: 'State', national: 'National' };
 type Tab = 'posts' | 'replies' | 'media' | 'awards';
@@ -129,7 +129,7 @@ export function ProfileView({ p, schoolName, actions, notice, refreshKey }: {
   );
 
   if (tab === 'replies') return <Replies userId={p.id} header={header} />;
-  if (tab === 'awards') return <Awards userId={p.id} header={header} accent={accent} refreshKey={refreshKey} />;
+  if (tab === 'awards') return <Awards userId={p.id} mine={social?.status === 'self'} header={header} accent={accent} refreshKey={refreshKey} />;
   return (
     <Feed
       key={tab}
@@ -184,7 +184,7 @@ function Replies({ userId, header }: { userId: string; header: ReactNode }) {
   );
 }
 
-function Awards({ userId, header, accent, refreshKey }: { userId: string; header: ReactNode; accent: string; refreshKey?: unknown }) {
+function Awards({ userId, mine, header, accent, refreshKey }: { userId: string; mine: boolean; header: ReactNode; accent: string; refreshKey?: unknown }) {
   const [honors, setHonors] = useState<Honor[] | null>(null);
   useEffect(() => {
     supabase
@@ -201,7 +201,12 @@ function Awards({ userId, header, accent, refreshKey }: { userId: string; header
       data={sorted}
       keyExtractor={(h) => h.id}
       ListHeaderComponent={<>{header}</>}
-      ListEmptyComponent={honors ? <Empty title="No awards yet" body="Championships and awards show up here, with a check once a captain or ambassador verifies them." /> : undefined}
+      ListEmptyComponent={
+        !honors ? <ActivityIndicator style={{ marginTop: space(8) }} color={colors.primary} />
+        : mine ? <Empty title="No awards yet" body="Championships and awards show up here, with a check once a captain or ambassador verifies them." action={{ label: 'Add an award', onPress: () => router.push('/settings/honors') }} />
+        : <Empty title="No awards yet" />
+      }
+      ListFooterComponent={mine && honors?.length ? <Button title="Add or remove awards" kind="secondary" onPress={() => router.push('/settings/honors')} style={{ margin: space(4) }} /> : undefined}
       contentContainerStyle={{ paddingBottom: space(20) }}
       renderItem={({ item }) => <HonorRow h={item} accent={accent} />}
     />

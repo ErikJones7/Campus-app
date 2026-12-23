@@ -10,7 +10,7 @@ export default function Contact() {
         Email <a className="text-evergreen underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> for safety concerns,
         ban appeals, account or data requests, press, or anything else. We reply within 24 hours.
       </p>
-      <p>To report a specific post, comment, suggestion or profile, use the report option on it inside the app so moderators see it right away.</p>
+      <p>To report a specific post, reply, message or profile, use the report option on it inside the app so moderators see it right away.</p>
       <p>If someone is in immediate danger, call 911 or campus security. In the US you can call or text 988 for the Suicide and Crisis Lifeline.</p>
     </div>
   );

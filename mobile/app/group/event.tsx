@@ -10,7 +10,7 @@ import { colors, radius, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { uploadImage, useSignedUrls } from '@/lib/images';
 import { pickAndCrop } from '@/lib/media';
-import { useSession } from '@/lib/session';
+import { isModerator, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import type { CampusEvent, EventKind } from '@/lib/types';
 import { addDays, atTime, defaultStart, sameDay } from '@/lib/when';
@@ -37,16 +37,34 @@ export default function EditEvent() {
   const [error, setError] = useState<string | null>(null);
   const [coverUrl] = useSignedUrls('post-images', cover.path ? [cover.path] : []);
   // An existing event must load before the form appears; saving blank defaults would overwrite it.
-  const [state, setState] = useState<'loading' | 'ready' | 'failed' | 'missing'>(id ? 'loading' : 'ready');
+  const [state, setState] = useState<'loading' | 'ready' | 'failed' | 'missing' | 'denied'>('loading');
   const wasCanceled = useRef(false);
 
   const load = useCallback(async () => {
-    if (!id) return;
     setState('loading');
+    // Page events need someone running the page; campus events need a moderator.
+    const allowed = async (page: string | null | undefined) => {
+      if (!page) return isModerator(profile);
+      const { data: can, error: e } = await supabase.rpc('can_manage_group_event', { p_group: page });
+      if (e) throw e;
+      return !!can;
+    };
+    if (!id) {
+      try {
+        return setState((await allowed(group)) ? 'ready' : 'denied');
+      } catch {
+        return setState('failed');
+      }
+    }
     const { data, error: e0 } = await supabase.from('events').select('*').eq('id', id).maybeSingle();
     if (e0) return setState('failed');
     const e = data as CampusEvent | null;
     if (!e) return setState('missing');
+    try {
+      if (!(await allowed(e.group_id))) return setState('denied');
+    } catch {
+      return setState('failed');
+    }
     setTitle(e.title);
     setKind(e.kind);
     setStarts(new Date(e.starts_at));
@@ -59,7 +77,8 @@ export default function EditEvent() {
     setCanceled(e.canceled);
     wasCanceled.current = e.canceled;
     setState('ready');
-  }, [id]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, group, profile?.role]);
   useEffect(() => { load(); }, [load]);
 
   // What the form held when it opened, to know if there's anything to lose.
@@ -70,6 +89,9 @@ export default function EditEvent() {
   }, [state, now]);
   const dirty = state === 'ready' && opened.current !== null && opened.current !== now;
   const guard = useDiscardGuard(dirty);
+
+  // A message about a field goes away once something changes.
+  useEffect(() => setError(null), [now]);
 
   async function pickCover() {
     try {
@@ -123,8 +145,8 @@ export default function EditEvent() {
   if (state !== 'ready')
     return (
       <View style={styles.screen}>
-        <Stack.Screen options={{ title: 'Edit event' }} />
-        {state === 'loading' ? <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} /> : state === 'failed' ? <LoadFailed onRetry={load} /> : <Empty title="This event isn't available" body="It may have been deleted." />}
+        <Stack.Screen options={{ title: id ? 'Edit event' : 'Add event' }} />
+        {state === 'loading' ? <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} /> : state === 'failed' ? <LoadFailed onRetry={load} /> : state === 'denied' ? <Empty title="You can't add or edit this event" body={group || id ? 'Only the people running a page can change its events.' : 'Ambassadors add campus-wide events. Page leaders can add events on their page.'} /> : <Empty title="This event isn't available" body="It may have been deleted." />}
       </View>
     );
   return (

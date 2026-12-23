@@ -1,13 +1,15 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Feed } from '@/components/Feed';
 import { StoryBubble, StoryRail } from '@/components/StoryRail';
 import { Text } from '@/components/Text';
-import { ComposeButton, Icon, icons, Segmented, styles } from '@/components/ui';
-import { colors } from '@/constants/theme';
-import { loadGames, loadGroup, myFollows, myMemberships } from '@/lib/groups';
+import { Button, ComposeButton, Icon, icons, Segmented, styles } from '@/components/ui';
+import { colors, space } from '@/constants/theme';
+import { isLiveNow, loadGames, loadGroup, myFollows, myMemberships } from '@/lib/groups';
+import { onGameChange } from '@/lib/live';
 import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
 import type { Game, Group } from '@/lib/types';
 import type { Timeline } from '@/lib/feed';
 
@@ -19,11 +21,12 @@ export default function Home() {
   const { profile, school } = useSession();
   const [tab, setTab] = useState<Timeline>('campus');
   const [game, setGame] = useState<Game | null>(null);
+  const [hasFriends, setHasFriends] = useState(true);
   const [pages, setPages] = useState<Pick<Group, 'id' | 'name' | 'kind' | 'code' | 'avatar_path'>[]>([]);
 
-  useFocusEffect(
-    useCallback(() => {
+  const loadTop = useCallback(() => {
       (async () => {
+        supabase.rpc('my_friend_ids').then(({ data }) => data && setHasFriends(data.length > 0));
         const [recent, upcoming, mine, follows] = await Promise.all([
           loadGames({ results: true, limit: 2 }),
           loadGames({ upcoming: true, limit: 2 }),
@@ -33,7 +36,7 @@ export default function Home() {
         const all = [...upcoming, ...recent];
         // Today's big game: live first, then the latest result, then the next game.
         setGame(
-          all.find((g) => g.status === 'live') ??
+          all.find(isLiveNow) ??
             recent.find((g) => g.status === 'final') ??
             upcoming.find((g) => g.status === 'scheduled') ??
             null,
@@ -44,8 +47,9 @@ export default function Home() {
         const order = { team: 0, club: 1, year: 2, class: 3 } as const;
         setPages([...joined, ...(followed.filter(Boolean) as Group[])].sort((a, b) => order[a.kind] - order[b.kind] || a.name.localeCompare(b.name)));
       })().catch(() => {});
-    }, [profile]),
-  );
+    }, [profile]);
+  useFocusEffect(loadTop);
+  useEffect(() => onGameChange(loadTop), [loadTop]);
 
   const pageIds = useMemo(() => new Set(pages.map((p) => p.id)), [pages]);
 
@@ -71,6 +75,11 @@ export default function Home() {
         key={tab}
         timeline={tab}
         showGroup
+        emptyAction={
+          tab === 'friends' ? { label: 'Find people', onPress: () => router.push({ pathname: '/friends', params: { tab: 'find' } }) }
+          : tab === 'following' ? { label: 'See all clubs', onPress: () => router.push({ pathname: '/clubs', params: { tab: 'all' } }) }
+          : { label: 'Write a post', onPress: () => router.push('/compose') }
+        }
         emptyTitle={tab === 'friends' ? 'Your friends feed is quiet' : tab === 'following' ? 'Follow a team or club' : 'Nothing here yet'}
         emptyBody={
           tab === 'friends'
@@ -91,6 +100,15 @@ export default function Home() {
               onChange={setTab}
             />
             {rail}
+            {tab === 'friends' && !hasFriends ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(3), padding: space(4), borderBottomWidth: 1, borderBottomColor: colors.line }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontWeight: '600', fontSize: 15 }}>You have no friends here yet</Text>
+                  <Text style={{ color: colors.muted, fontSize: 14 }}>Add classmates to see their posts and stories.</Text>
+                </View>
+                <Button title="Find people" onPress={() => router.push({ pathname: '/friends', params: { tab: 'find' } })} />
+              </View>
+            ) : null}
           </View>
         }
       />
@@ -101,13 +119,13 @@ export default function Home() {
 
 function GameBubble({ game }: { game: Game }) {
   const scored = game.our_score != null && game.their_score != null && game.status !== 'scheduled';
-  const live = game.status === 'live';
+  const live = isLiveNow(game);
   const label = live ? 'Live now' : game.status === 'final' ? 'Final' : 'Next game';
   return (
     <StoryBubble
       label={label}
       ring={colors.accent}
-      onPress={() => router.push(`/group/${game.team_id}`)}
+      onPress={() => router.push(`/game/${game.id}`)}
       a11y={`${label}: ${game.team?.name} ${game.home_away === 'away' ? 'at' : 'versus'} ${game.opponent}${scored ? `, ${game.our_score} to ${game.their_score}` : ''}`}>
       <View style={{ width: 60, height: 60, borderRadius: 30, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
         {scored ? (

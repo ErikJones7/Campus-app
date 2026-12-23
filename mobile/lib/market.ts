@@ -1,3 +1,4 @@
+import { atMySchool } from './school';
 import { supabase } from './supabase';
 import type { Listing, ListingCategory, ListingCondition } from './types';
 
@@ -42,7 +43,7 @@ export async function loadListings(opts: { category?: ListingCategory | null; se
   let q = supabase.from('listings').select(LISTING_SELECT).order('created_at', { ascending: false }).limit(60);
   if (opts.mine && opts.sellerId) q = q.eq('seller_id', opts.sellerId).neq('status', 'removed');
   else {
-    q = q.eq('status', 'active').gt('expires_at', new Date().toISOString());
+    q = atMySchool(q).eq('status', 'active').gt('expires_at', new Date().toISOString());
     if (opts.sellerId) q = q.eq('seller_id', opts.sellerId);
   }
   if (opts.category) q = q.eq('category', opts.category);

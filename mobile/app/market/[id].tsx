@@ -4,13 +4,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { Text } from '@/components/Text';
-import { ActionSheet, Button, Confirm, Empty, ErrorText, Icon, icons, styles } from '@/components/ui';
+import { TakeDown } from '@/components/TakeDown';
+import { ActionSheet, Button, Confirm, Empty, ErrorText, Icon, icons, LoadFailed, styles } from '@/components/ui';
 import { colors, radius, space } from '@/constants/theme';
 import { openDirectChat } from '@/lib/chat';
 import { friendlyError } from '@/lib/errors';
 import { useSignedUrls } from '@/lib/images';
 import { CATEGORY_LABEL, CONDITION_LABEL, formatPrice, loadListing } from '@/lib/market';
-import { useSession } from '@/lib/session';
+import { isModerator, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { timeAgo } from '@/lib/time';
 import type { Listing } from '@/lib/types';
@@ -26,6 +27,7 @@ export default function ListingScreen() {
   const [error, setError] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmHide, setConfirmHide] = useState(false);
   const urls = useSignedUrls('post-images', l?.image_paths ?? []);
 
   const load = useCallback(async () => {
@@ -33,11 +35,11 @@ export default function ListingScreen() {
       setL(await loadListing(id));
     } catch (e) {
       setError(friendlyError(e));
-      setL(null);
     }
   }, [id]);
   useEffect(() => { load(); }, [load]);
 
+  if (l === undefined && error) return <View style={styles.screen}><LoadFailed message={error} onRetry={load} /></View>;
   if (l === undefined) return <View style={[styles.screen, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={colors.primary} /></View>;
   if (!l) return <View style={styles.screen}><Empty title="This listing isn't available" body="It may have sold, expired or been removed." /></View>;
 
@@ -49,7 +51,7 @@ export default function ListingScreen() {
     setBusy(true);
     try {
       const chat = await openDirectChat(l!.seller_id, l!.id);
-      router.push({ pathname: '/chat/[id]', params: { id: chat } });
+      router.push({ pathname: '/chat/[id]', params: { id: chat, listing: l!.id } });
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -172,10 +174,14 @@ export default function ListingScreen() {
         actions={
           mine
             ? [{ label: 'Delete listing', destructive: true, onPress: () => setConfirmDelete(true) }]
-            : [{ label: 'Report listing', destructive: true, onPress: () => router.push({ pathname: '/report', params: { type: 'listing', id: l.id } }) }]
+            : [
+                { label: 'Report listing', destructive: true, onPress: () => router.push({ pathname: '/report', params: { type: 'listing', id: l.id } }) },
+                ...(isModerator(profile) ? [{ label: 'Take down (moderator)', destructive: true, onPress: () => setConfirmHide(true) }] : []),
+              ]
         }
       />
       <Confirm visible={confirmDelete} title="Delete this listing?" body="It will be removed from the marketplace." confirmLabel="Delete" destructive onConfirm={remove} onCancel={() => setConfirmDelete(false)} />
+      <TakeDown visible={confirmHide} type="listing" id={l.id} onClose={() => setConfirmHide(false)} onDone={() => router.back()} />
     </View>
   );
 }

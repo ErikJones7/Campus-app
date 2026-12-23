@@ -7,9 +7,9 @@ import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { LaunchSplash } from '@/components/LaunchSplash';
-import { LoadFailed } from '@/components/ui';
+import { Icon, icons, LoadFailed } from '@/components/ui';
 import { warmUpPicker } from '@/lib/media';
 import { registerForPush, setUpPushHandling } from '@/lib/push';
 import { colors, fonts } from '@/constants/theme';
@@ -90,7 +90,15 @@ function AppStack() {
   }, [ready]);
 
   return (
-    <Stack screenOptions={{ headerBackTitle: 'Back', headerTintColor: colors.primary, headerTitleStyle: { color: colors.text, fontFamily: fonts.text[600], fontSize: 17 }, headerStyle: { backgroundColor: colors.bg }, headerShadowVisible: false }}>
+    <Stack screenOptions={({ navigation }) => ({
+      // Opened straight from a link or a notification there is nothing to go back to, so offer Home.
+      headerLeft: navigation.canGoBack() || !ready ? undefined : () => (
+        <Pressable accessibilityRole="button" accessibilityLabel="Go to Home" onPress={() => router.replace('/')} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={icons.home} color={colors.primary} />
+        </Pressable>
+      ),
+      headerBackTitle: 'Back', headerTintColor: colors.primary, headerTitleStyle: { color: colors.text, fontFamily: fonts.text[600], fontSize: 17 }, headerStyle: { backgroundColor: colors.bg }, headerShadowVisible: false,
+    })}>
       <Stack.Protected guard={ready}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="compose" options={{ presentation: 'fullScreenModal', headerShown: false, animation: 'slide_from_bottom' }} />
@@ -116,6 +124,8 @@ function AppStack() {
         <Stack.Screen name="group/merge" options={{ title: 'Merge page' }} />
         <Stack.Screen name="group/lead" options={{ presentation: 'modal', title: 'Leader request' }} />
         <Stack.Screen name="group/member-title" options={{ presentation: 'modal', title: 'Title' }} />
+        <Stack.Screen name="game/[id]" options={{ title: 'Game' }} />
+        <Stack.Screen name="post/edit" options={{ presentation: 'modal', title: 'Edit post' }} />
         <Stack.Screen name="game/edit" options={{ presentation: 'modal', title: 'Game' }} />
         <Stack.Screen name="messages/index" options={{ title: 'Messages' }} />
         <Stack.Screen name="messages/new" options={{ presentation: 'modal', title: 'New message' }} />

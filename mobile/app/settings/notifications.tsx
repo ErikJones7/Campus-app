@@ -1,13 +1,13 @@
 import { Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, ScrollView, Switch, View } from 'react-native';
+import { Linking, Platform, ScrollView, View } from 'react-native';
 import { Text } from '@/components/Text';
-import { Button, Chip, ErrorText, styles } from '@/components/ui';
+import { Button, Chip, ErrorText, styles, Toggle } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
-import { KIND_SETTINGS, loadSettings, saveSettings, type NotificationSettings } from '@/lib/notifications';
+import { KIND_SETTINGS, MOD_KIND_SETTINGS, loadSettings, saveSettings, type NotificationSettings } from '@/lib/notifications';
 import { pushSupported, registerForPush } from '@/lib/push';
-import { useSession } from '@/lib/session';
+import { isModerator, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import type { NotificationKind } from '@/lib/types';
 
@@ -86,7 +86,7 @@ export default function NotificationSettingsScreen() {
       </Section>
 
       <Section title="What to notify me about">
-        {KIND_SETTINGS.map((k) => (
+        {[...KIND_SETTINGS, ...(isModerator(profile) ? MOD_KIND_SETTINGS : [])].map((k) => (
           <SwitchRow key={k.key} label={k.label} hint={k.hint} value={!s.off_kinds.includes(k.key)} onChange={(v) => toggleKind(k.key, v)} />
         ))}
       </Section>
@@ -99,7 +99,7 @@ export default function NotificationSettingsScreen() {
           onChange={setReceipts}
         />
       </Section>
-      <ErrorText>{error}</ErrorText>
+      <ErrorText inset>{error}</ErrorText>
     </ScrollView>
   );
 }
@@ -121,7 +121,7 @@ function SwitchRow({ label, hint, value, onChange }: { label: string; hint?: str
         <Text style={{ fontSize: 16, color: colors.text }}>{label}</Text>
         {hint ? <Text style={{ fontSize: 13, color: colors.muted }}>{hint}</Text> : null}
       </View>
-      <Switch value={value} onValueChange={onChange} accessibilityLabel={label} trackColor={{ true: colors.primary }} />
+      <Toggle value={value} onValueChange={onChange} label={label} />
     </View>
   );
 }

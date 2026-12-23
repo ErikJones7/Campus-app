@@ -4,13 +4,13 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
 import { LibraryThumb } from '@/components/LibraryThumb';
 import { GroupAvatar } from '@/components/Pages';
 import { Text, TextInput } from '@/components/Text';
-import { ActionSheet, Button, Confirm, ErrorText, Icon, icons, type SheetAction } from '@/components/ui';
+import { ActionSheet, Button, Confirm, ErrorText, Icon, icons, LoadFailed, type SheetAction } from '@/components/ui';
 import { colors, radius, space } from '@/constants/theme';
 import {
   loadChat, loadMembers, loadMessages, markChatRead, respondRequest, sendMessage, subscribeChat, unsendMessage, type Outgoing,
@@ -27,7 +27,7 @@ type ChatInfo = Awaited<ReturnType<typeof loadChat>>;
 
 // One conversation: newest messages at the bottom, live updates, typing, seen receipts and message requests.
 export default function ChatScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, listing } = useLocalSearchParams<{ id: string; listing?: string }>();
   const { profile } = useSession();
   const me = profile!.id;
   const insets = useSafeAreaInsets();
@@ -41,14 +41,21 @@ export default function ChatScreen() {
   const [sheet, setSheet] = useState<Message | null>(null);
   const [confirmUnsend, setConfirmUnsend] = useState<Message | null>(null);
   const [attach, setAttach] = useState(false);
+  // What you picked waits here until you tap Send.
+  const [staged, setStaged] = useState<Outgoing | null>(null);
+  // The listing you tapped "Message seller" on goes along with your first message.
+  const [about, setAbout] = useState<string | null>(listing ?? null);
+  const outbox = useRef(new Map<string, Outgoing>());
   const live = useRef<ReturnType<typeof subscribeChat> | null>(null);
 
   const refreshMembers = useCallback(async () => setMembers(await loadMembers(id)), [id]);
 
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
+        setError(null);
         const [c, m, msgs] = await Promise.all([loadChat(id), loadMembers(id), loadMessages(id)]);
         if (!alive) return;
         setChat(c);
@@ -80,7 +87,7 @@ export default function ChatScreen() {
       alive = false;
       live.current?.close();
     };
-  }, [id, me, refreshMembers]);
+  }, [id, me, refreshMembers, tries]);
 
   // Typing dots fade out 4 seconds after the last keystroke we heard about.
   useEffect(() => {
@@ -99,7 +106,7 @@ export default function ChatScreen() {
   const isRequest = mine?.status === 'request';
   const nameOf = useCallback((uid: string | null) => members.find((m) => m.user_id === uid)?.profile?.display_name ?? 'Student', [members]);
 
-  const title =
+  const title = !chat ? '' :
     chat?.kind === 'direct' ? others[0]?.profile?.display_name ?? 'Chat' : chat?.kind === 'page' ? chat.group?.name ?? 'Page chat' : chat?.title || others.map((o) => o.profile?.display_name.split(' ')[0]).slice(0, 3).join(', ') || 'Group chat';
 
   // "Seen" under your newest message in a direct chat (the other person can turn this off).
@@ -121,9 +128,10 @@ export default function ChatScreen() {
 
   async function send(out: Outgoing) {
     const tempId = `tmp-${Date.now()}`;
+    outbox.current.set(tempId, out);
     const temp: Message = {
       id: tempId, chat_id: id, sender_id: me, body: out.body ?? null, image_paths: [], video_path: null, video_poster_path: null,
-      file_path: null, file_name: out.file?.name ?? null, file_size: out.file?.size ?? null, listing_id: null, created_at: new Date().toISOString(), pending: 'sending',
+      file_path: null, file_name: out.file?.name ?? null, file_size: out.file?.size ?? null, listing_id: out.listingId ?? null, created_at: new Date().toISOString(), pending: 'sending',
     };
     setMessages((cur) => [temp, ...(cur ?? [])]);
     setError(null);
@@ -133,45 +141,69 @@ export default function ChatScreen() {
         const rest = (cur ?? []).filter((m) => m.id !== tempId && m.id !== saved.id);
         return [saved, ...rest];
       });
+      outbox.current.delete(tempId);
     } catch (e) {
       setMessages((cur) => cur?.map((m) => (m.id === tempId ? { ...m, pending: 'failed' } : m)) ?? cur);
       setError(friendlyError(e));
     }
   }
 
-  function sendText() {
-    const body = text.trim();
-    if (!body) return;
-    setText('');
-    send({ body });
+  function drop(mid: string) {
+    outbox.current.delete(mid);
+    setMessages((cur) => cur?.filter((x) => x.id !== mid) ?? cur);
+    setError(null);
+  }
+  function resend(mid: string) {
+    const out = outbox.current.get(mid);
+    if (!out) return;
+    drop(mid);
+    send(out);
   }
 
-  async function addPhotos() {
+  const canSend = !!text.trim() || !!staged;
+  function sendNow() {
+    const body = text.trim();
+    if (!canSend) return;
+    setText('');
+    setStaged(null);
+    setAbout(null);
+    send({ ...staged, body: body || undefined, listingId: about });
+  }
+
+  async function picking(fn: () => Promise<void>) {
     setAttach(false);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      const m = (e as Error)?.message;
+      setError(m === 'camera_permission' ? 'Allow camera access in Settings to take a photo.' : m === 'file_type' ? 'You can send PDFs, Word, PowerPoint, Excel and text files.' : friendlyError(e));
+    }
+  }
+
+  const addPhotos = () => picking(async () => {
     const picked = await pickFromLibrary({ images: true, video: true, multiple: 10 });
     const vids = picked.filter((p) => p.kind === 'video');
-    if (vids.length) return sendVideo(vids[0]);
-    if (picked.length) send({ images: picked.map((p) => ({ uri: p.uri, mimeType: p.mimeType })) });
-  }
-  async function addCamera() {
-    setAttach(false);
+    if (vids.length) return stageVideo(vids[0]);
+    if (picked.length) setStaged({ images: picked.map((p) => ({ uri: p.uri, mimeType: p.mimeType })) });
+  });
+  const addCamera = () => picking(async () => {
     const p = await takeWithCamera({ video: true });
     if (!p) return;
-    if (p.kind === 'video') return sendVideo(p);
-    send({ images: [{ uri: p.uri, mimeType: p.mimeType }] });
-  }
-  async function sendVideo(p: { uri: string; mimeType?: string | null; duration?: number | null }) {
+    if (p.kind === 'video') return stageVideo(p);
+    setStaged({ images: [{ uri: p.uri, mimeType: p.mimeType }] });
+  });
+  async function stageVideo(p: { uri: string; mimeType?: string | null; duration?: number | null }) {
     if (p.duration && p.duration > 61000) return setError('Videos can be up to 60 seconds.');
     const size = (await fetch(p.uri).then((r) => r.blob()).catch(() => null))?.size ?? 0;
     if (size > MAX_VIDEO) return setError('That video is too big. Try a shorter clip.');
     const poster = await videoPoster(p.uri).catch(() => null);
-    send({ video: { uri: p.uri, mimeType: p.mimeType, poster } });
+    setStaged({ video: { uri: p.uri, mimeType: p.mimeType, poster } });
   }
-  async function addFile() {
-    setAttach(false);
+  const addFile = () => picking(async () => {
     const f = await pickFile();
-    if (f) send({ file: f });
-  }
+    if (f) setStaged({ file: f });
+  });
 
   async function answerRequest(accept: boolean) {
     const { error: e } = await respondRequest(id, accept);
@@ -199,7 +231,7 @@ export default function ChatScreen() {
   if (sheet) {
     if (sheet.body) actions.push({ label: 'Copy text', onPress: () => Clipboard.setStringAsync(sheet.body ?? '') });
     if (sheet.sender_id === me && !sheet.pending) actions.push({ label: 'Unsend', destructive: true, onPress: () => setConfirmUnsend(sheet) });
-    if (sheet.pending === 'failed') actions.push({ label: 'Remove', onPress: () => setMessages((cur) => cur?.filter((x) => x.id !== sheet.id) ?? cur) });
+    if (sheet.pending === 'failed') actions.push({ label: 'Send again', onPress: () => resend(sheet.id) }, { label: 'Remove', destructive: true, onPress: () => drop(sheet.id) });
     if (sheet.sender_id !== me) actions.push({ label: 'Report message', destructive: true, onPress: () => router.push({ pathname: '/report', params: { type: 'message', id: sheet.id } }) });
   }
 
@@ -213,14 +245,14 @@ export default function ChatScreen() {
             <Pressable
               onPress={() => (chat?.kind === 'direct' && others[0] ? router.push({ pathname: '/user/[id]', params: { id: others[0].user_id } }) : router.push({ pathname: '/chat/info', params: { id } }))}
               accessibilityRole="button"
-              accessibilityLabel={`${title}, chat details`}
+              accessibilityLabel={chat ? `${title}, chat details` : 'Chat'}
               style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}
             >
               {chat?.kind === 'page' && chat.group ? (
                 <GroupAvatar group={chat.group} size={28} />
               ) : chat?.kind === 'direct' ? (
                 <Avatar path={others[0]?.profile?.avatar_path} name={others[0]?.profile?.display_name} size={28} />
-              ) : (
+              ) : !chat ? null : (
                 <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
                   <Icon name={icons.friends} size={16} color={colors.primary} />
                 </View>
@@ -235,7 +267,9 @@ export default function ChatScreen() {
           ),
         }}
       />
-      {messages === null && !error ? (
+      {messages === null && error ? (
+        <View style={{ flex: 1, justifyContent: 'center' }}><LoadFailed message={error} onRetry={() => setTries((n) => n + 1)} /></View>
+      ) : messages === null ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={colors.primary} /></View>
       ) : (
         <FlatList
@@ -279,13 +313,29 @@ export default function ChatScreen() {
                   onLongPress={() => setSheet(item)}
                 />
                 {item.id === seenId ? <Text style={{ alignSelf: 'flex-end', color: colors.muted, fontSize: 12, marginTop: 2, marginRight: space(1) }}>Seen</Text> : null}
-                {item.pending === 'failed' ? <Text style={{ alignSelf: 'flex-end', color: colors.danger, fontSize: 12, marginTop: 2 }}>Not sent. Hold to remove.</Text> : null}
+                {item.pending === 'failed' ? (
+                  <Pressable accessibilityRole="button" onPress={() => resend(item.id)} onLongPress={() => setSheet(item)} style={{ alignSelf: 'flex-end', minHeight: 44, justifyContent: 'center' }}>
+                    <Text style={{ color: colors.danger, fontSize: 14, fontWeight: '600' }}>Not sent. Tap to send again.</Text>
+                  </Pressable>
+                ) : null}
               </View>
             );
           }}
         />
       )}
-      <ErrorText>{error}</ErrorText>
+      {messages !== null && error ? <View style={{ paddingHorizontal: space(4) }}><ErrorText>{error}</ErrorText></View> : null}
+      {!isRequest && about ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), paddingHorizontal: space(3), paddingTop: space(2) }}>
+          <View style={{ flex: 1 }}>
+            <ListingCard id={about} />
+            <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>Goes with your first message</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Don't attach this listing" onPress={() => setAbout(null)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={icons.close} size={16} color={colors.muted} />
+          </Pressable>
+        </View>
+      ) : null}
+      {staged ? <Staged out={staged} onRemove={() => setStaged(null)} /> : null}
       {isRequest ? (
         <View style={{ padding: space(4), paddingBottom: space(4) + insets.bottom, borderTopWidth: 1, borderTopColor: colors.line, gap: space(3) }}>
           <Text style={{ color: colors.text, fontSize: 15, textAlign: 'center' }}>
@@ -302,7 +352,7 @@ export default function ChatScreen() {
           <Pressable onPress={() => setAttach(true)} accessibilityRole="button" accessibilityLabel="Add photo, video or file" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name={icons.plus} color={colors.primary} />
           </Pressable>
-          <Pressable onPress={addPhotos} accessibilityRole="button" accessibilityLabel="Send a photo or video" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Pressable onPress={addPhotos} accessibilityRole="button" accessibilityLabel="Add a photo or video" style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
             <LibraryThumb size={24} />
           </Pressable>
           <TextInput
@@ -311,7 +361,7 @@ export default function ChatScreen() {
               setText(v);
               if (v) live.current?.sendTyping();
             }}
-            placeholder="Message…"
+            placeholder={staged ? 'Add a message…' : 'Message…'}
             placeholderTextColor={colors.muted}
             multiline
             maxLength={2000}
@@ -319,13 +369,13 @@ export default function ChatScreen() {
             style={{ flex: 1, minHeight: 40, maxHeight: 140, fontSize: 16, color: colors.text, backgroundColor: colors.surface, borderRadius: 20, paddingHorizontal: space(4), paddingTop: 10, paddingBottom: 10, outlineWidth: 0 }}
           />
           <Pressable
-            onPress={sendText}
-            disabled={!text.trim()}
+            onPress={sendNow}
+            disabled={!canSend}
             accessibilityRole="button"
             accessibilityLabel="Send"
-            style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: text.trim() ? colors.primary : 'transparent' }}
+            style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: canSend ? colors.primary : 'transparent' }}
           >
-            <Icon name={icons.send} size={20} color={text.trim() ? colors.primaryText : colors.muted} />
+            <Icon name={icons.send} size={20} color={canSend ? colors.primaryText : colors.muted} />
           </Pressable>
         </View>
       )}
@@ -349,6 +399,24 @@ export default function ChatScreen() {
         onCancel={() => setConfirmUnsend(null)}
       />
     </KeyboardAvoidingView>
+  );
+}
+
+// What's about to be sent, shown above the text box.
+function Staged({ out, onRemove }: { out: Outgoing; onRemove: () => void }) {
+  const photos = out.images ? out.images.map((i) => i.uri) : out.video?.poster ? [out.video.poster] : [];
+  const what = out.images ? `${out.images.length} ${out.images.length === 1 ? 'photo' : 'photos'}` : out.video ? 'Video' : out.file?.name ?? 'File';
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), paddingHorizontal: space(3), paddingTop: space(2) }}>
+      <ScrollView horizontal contentContainerStyle={{ alignItems: 'center', gap: space(2) }} style={{ flex: 1 }}>
+        {photos.map((u, i) => <Image key={u} source={{ uri: u }} accessibilityLabel={`${what}, ${i + 1} ready to send`} style={{ width: 72, height: 90, borderRadius: 10, backgroundColor: colors.surface }} contentFit="cover" />)}
+        {!photos.length ? <Icon name={icons.file} color={colors.primary} /> : null}
+        {!out.images ? <Text numberOfLines={1} style={{ color: colors.text, maxWidth: 220 }}>{what}</Text> : null}
+      </ScrollView>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${what}`} onPress={onRemove} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={icons.close} size={16} color={colors.muted} />
+      </Pressable>
+    </View>
   );
 }
 

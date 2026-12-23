@@ -1,18 +1,21 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StatusBar, useWindowDimensions, View } from 'react-native';
+import { AccessibilityInfo, FlatList, Keyboard, Modal, Platform, Pressable, StatusBar, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
 import { GroupAvatar, VerifiedMark } from '@/components/Pages';
 import { StoryCanvas, useStoryFonts } from '@/components/StoryCanvas';
-import { Text } from '@/components/Text';
+import { Text, TextInput } from '@/components/Text';
 import { ActionSheet, Confirm, Icon, icons } from '@/components/ui';
+import { colors } from '@/constants/theme';
+import { openDirectChat, sendMessage } from '@/lib/chat';
 import { friendlyError } from '@/lib/errors';
+import { myMemberships, runsPage } from '@/lib/groups';
 import { useSignedUrls } from '@/lib/images';
 import { isModerator, useSession } from '@/lib/session';
-import { deleteStory, markSeen, openRail, timeAgoShort } from '@/lib/stories';
+import { deleteStory, likedStory, markSeen, openRail, storyViewers, timeAgoShort, viewStory, type StoryViewerRow } from '@/lib/stories';
 import type { Story } from '@/lib/types';
 
 const DURATION = 10_000;
@@ -37,7 +40,14 @@ export default function StoryViewer() {
 
   const owner = rail[ownerIx];
   const story = owner?.stories[storyIx];
-  const paused = held || menu || confirm || screenReader;
+  const [runs, setRuns] = useState<Set<string>>(new Set());
+  const [liked, setLiked] = useState(false);
+  const [viewers, setViewers] = useState<StoryViewerRow[] | null>(null);
+  const [showViewers, setShowViewers] = useState(false);
+  const [reply, setReply] = useState('');
+  const [typing, setTyping] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const paused = held || menu || confirm || screenReader || showViewers || typing;
 
   // Progress runs on the UI thread so the bar moves smoothly; it restarts on every new story.
   const progress = useSharedValue(0);
@@ -158,13 +168,60 @@ export default function StoryViewer() {
   const barStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
 
   const mine = story && profile && story.author_id === profile.id;
-  const canDelete = !!(mine || isModerator(profile));
+  // The people running a page look after its stories together, whoever posted them.
+  const runsIt = !!(story?.group_id && runs.has(story.group_id));
+  const canDelete = !!(mine || runsIt || isModerator(profile));
+  const seesViewers = !!(mine || runsIt);
+
+  useEffect(() => {
+    if (profile) myMemberships(profile.id).then((m) => setRuns(new Set(m.filter(runsPage).map((x) => x.group_id)))).catch(() => {});
+  }, [profile]);
+
+  useEffect(() => {
+    if (!story) return;
+    setLiked(false);
+    setViewers(null);
+    setReply('');
+    setNote(null);
+    setError(null);
+    if (seesViewers) storyViewers(story.id).then(setViewers).catch(() => {});
+    if (!mine) {
+      (async () => {
+        await viewStory(story.id);
+        setLiked(await likedStory(story.id));
+      })().catch(() => {});
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [story?.id, seesViewers]);
+
+  async function toggleLike() {
+    if (!story) return;
+    const on = !liked;
+    setLiked(on);
+    const { error: e } = await viewStory(story.id, on);
+    if (e) { setLiked(!on); setError(friendlyError(e)); }
+  }
+
+  async function sendReply() {
+    const body = reply.trim();
+    if (!body || !story || !profile) return;
+    setReply('');
+    Keyboard.dismiss();
+    try {
+      const chat = await openDirectChat(story.author_id);
+      await sendMessage(chat, profile.id, { body: `Reply to your story: ${body}` });
+      setNote('Sent as a message');
+    } catch (e) {
+      setReply(body);
+      setError(friendlyError(e));
+    }
+  }
   const actions = useMemo(() => {
     const a = [];
     if (!mine && story) a.push({ label: 'Report story', onPress: () => router.push({ pathname: '/report', params: { type: 'story', id: story.id } }) });
-    if (canDelete) a.push({ label: 'Delete story', destructive: true, onPress: () => setConfirm(true) });
+    if (canDelete) a.push({ label: mine || runsIt ? 'Delete story' : 'Delete story (moderator)', destructive: true, onPress: () => setConfirm(true) });
     return a;
-  }, [mine, canDelete, story]);
+  }, [mine, runsIt, canDelete, story]);
 
   async function remove() {
     setConfirm(false);
@@ -265,17 +322,77 @@ export default function StoryViewer() {
             </View>
           </View>
 
-          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 24, paddingHorizontal: 20 }} pointerEvents="none">
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: insets.bottom + 12, paddingHorizontal: 16, gap: 10 }} pointerEvents="box-none">
             {story.caption ? (
-              <View style={{ alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, maxWidth: 520 }}>
+              <View pointerEvents="none" style={{ alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, maxWidth: 520 }}>
                 <Text style={{ color: INK, fontSize: 17, lineHeight: 23, textAlign: 'center' }}>{story.caption}</Text>
               </View>
             ) : null}
             {error ? <Text style={{ color: '#FFB4A8', textAlign: 'center', marginTop: 8 }}>{error}</Text> : null}
+            {note ? <Text accessibilityLiveRegion="polite" style={{ color: INK, textAlign: 'center' }}>{note}</Text> : null}
+            {seesViewers ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setShowViewers(true)}
+                style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 16, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.5)' }}>
+                <Icon name={icons.person} size={18} color={INK} />
+                <Text style={{ color: INK, fontWeight: '600' }}>
+                  {viewers ? `${viewers.length} ${viewers.length === 1 ? 'view' : 'views'}${viewers.some((v) => v.liked) ? ` · ${viewers.filter((v) => v.liked).length} liked it` : ''}` : 'Views'}
+                </Text>
+              </Pressable>
+            ) : null}
+            {!mine ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center', width: '100%', maxWidth: 520 }}>
+                <TextInput
+                  value={reply}
+                  onChangeText={setReply}
+                  onFocus={() => setTyping(true)}
+                  onBlur={() => setTyping(false)}
+                  onSubmitEditing={sendReply}
+                  returnKeyType="send"
+                  maxLength={500}
+                  placeholder={`Reply to ${story.author?.display_name.split(' ')[0] ?? 'them'}…`}
+                  placeholderTextColor="rgba(255,255,255,0.8)"
+                  accessibilityLabel={`Reply to ${story.author?.display_name ?? 'this story'} in a message`}
+                  style={{ flex: 1, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: 'rgba(255,255,255,0.6)', backgroundColor: 'rgba(0,0,0,0.45)', color: INK, fontSize: 16, paddingHorizontal: 16, outlineWidth: 0 }}
+                />
+                {reply.trim() ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Send reply" onPress={sendReply} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name={icons.send} color={INK} />
+                  </Pressable>
+                ) : (
+                  <Pressable accessibilityRole="button" accessibilityLabel={liked ? 'Unlike this story' : 'Like this story'} accessibilityState={{ selected: liked }} onPress={toggleLike} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name={liked ? icons.heartFill : icons.heart} size={26} color={liked ? '#FF6B6B' : INK} />
+                  </Pressable>
+                )}
+              </View>
+            ) : null}
           </View>
         </Animated.View>
       </GestureDetector>
 
+      <Modal visible={showViewers} transparent animationType="slide" onRequestClose={() => setShowViewers(false)}>
+        <Pressable style={{ flex: 1, backgroundColor: colors.overlay }} onPress={() => setShowViewers(false)} accessibilityRole="button" accessibilityLabel="Close" />
+        <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: insets.bottom + 16, maxHeight: '60%' }}>
+          <Text accessibilityRole="header" style={{ color: colors.text, fontWeight: '700', fontSize: 17, padding: 16 }}>Seen by {viewers?.length ?? 0}</Text>
+          <FlatList
+            data={viewers ?? []}
+            keyExtractor={(v) => v.user_id}
+            ListEmptyComponent={<Text style={{ color: colors.muted, paddingHorizontal: 16, paddingBottom: 16 }}>No one yet. Views show up here for as long as the story is up.</Text>}
+            renderItem={({ item: v }) => (
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`${v.display_name}${v.liked ? ', liked it' : ''}`}
+                onPress={() => { setShowViewers(false); close(); router.push(`/user/${v.user_id}`); }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, minHeight: 56 }}>
+                <Avatar path={v.avatar_path} name={v.display_name} size={40} />
+                <Text style={{ flex: 1, color: colors.text, fontSize: 15, fontWeight: '600' }}>{v.display_name}</Text>
+                {v.liked ? <Icon name={icons.heartFill} size={18} color={colors.danger} /> : null}
+              </Pressable>
+            )}
+          />
+        </View>
+      </Modal>
       <ActionSheet visible={menu} onClose={() => setMenu(false)} actions={actions} />
       <Confirm visible={confirm} title="Delete this story?" body="It disappears for everyone right away." confirmLabel="Delete" destructive onCancel={() => setConfirm(false)} onConfirm={remove} />
     </View>

@@ -8,10 +8,10 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/Text';
 import { fonts } from '@/constants/theme';
-import { cropInput, finishCrop, SHAPES } from '@/lib/media';
+import { cropInput, finishCrop, SHAPES, TALL, WIDE } from '@/lib/media';
 
 // Frame the photo inside the exact shape it will be shown in: tall for stories,
-// round for profile pictures, wide for banners, 4:5 for posts. Drag to move, pinch to zoom.
+// round for profile pictures, wide for banners, and your choice for posts. Drag to move, pinch to zoom.
 export default function Crop() {
   const { n } = useLocalSearchParams<{ n: string }>();
   const id = Number(n);
@@ -32,10 +32,15 @@ export default function Crop() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const shape = SHAPES[input?.shape ?? 'post'];
+  const kindOf = SHAPES[input?.shape ?? 'post'];
+  // A post's first photo picks the shape; the rest of that post follows it.
+  const original = size ? Math.min(WIDE, Math.max(TALL, size.w / size.h)) : 1;
+  const [picked, setPicked] = useState<'original' | 'square' | 'tall'>('original');
+  const choose = input?.shape === 'post' && !input.opts.aspect;
+  const shape = { ...kindOf, aspect: input?.opts.aspect ?? (choose ? (picked === 'original' ? original : picked === 'square' ? 1 : TALL) : kindOf.aspect) };
   // Largest frame of the right shape that fits between the top and bottom bars.
   const availW = Math.min(sw, 520) - 32;
-  const availH = sh - insets.top - insets.bottom - 180;
+  const availH = sh - insets.top - insets.bottom - (choose ? 236 : 180);
   let fw = availW;
   let fh = fw / shape.aspect;
   if (fh > availH) {
@@ -121,6 +126,14 @@ export default function Crop() {
     }
   }
 
+  function pickShape(k: typeof picked) {
+    setPicked(k);
+    scale.value = 1;
+    savedScale.value = 1;
+    tx.value = 0;
+    ty.value = 0;
+  }
+
   const bar = { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'space-between' as const, paddingHorizontal: 16, height: 56 };
   const textBtn = { color: '#fff', fontFamily: fonts.text[600], fontSize: 16 };
 
@@ -132,7 +145,7 @@ export default function Crop() {
           <Text style={textBtn}>Cancel</Text>
         </Pressable>
         <Text style={{ color: '#fff', fontFamily: fonts.text[600], fontSize: 16 }} accessibilityRole="header">
-          {shape.label}
+          {input?.opts.title ?? shape.label}
         </Text>
         <Pressable accessibilityRole="button" onPress={done} disabled={busy || !size} hitSlop={12} style={{ minHeight: 44, justifyContent: 'center' }}>
           {busy ? <ActivityIndicator color="#fff" /> : <Text style={[textBtn, { color: '#F2994A' }]}>Done</Text>}
@@ -157,6 +170,15 @@ export default function Crop() {
           <ActivityIndicator color="#fff" />
         )}
       </View>
+      {choose ? (
+        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, height: 56, alignItems: 'center' }}>
+          {([['original', 'Original'], ['square', 'Square'], ['tall', 'Tall']] as const).map(([k, label]) => (
+            <Pressable key={k} accessibilityRole="radio" accessibilityState={{ checked: picked === k }} onPress={() => pickShape(k)} style={{ minHeight: 44, paddingHorizontal: 18, borderRadius: 22, justifyContent: 'center', borderWidth: 1, borderColor: picked === k ? '#fff' : '#555', backgroundColor: picked === k ? '#fff' : 'transparent' }}>
+              <Text style={{ color: picked === k ? '#000' : '#fff', fontFamily: fonts.text[600], fontSize: 15 }}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       <View style={[bar, { justifyContent: 'center', gap: 24 }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Zoom out" onPress={() => zoom(1 / 1.25)} style={{ width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: '#555', alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: '#fff', fontSize: 22 }}>−</Text>

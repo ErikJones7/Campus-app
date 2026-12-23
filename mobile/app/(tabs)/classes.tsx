@@ -13,8 +13,8 @@ export default function Classes() {
     <View style={[styles.screen, { paddingTop: space(2) }]}>
       <Segmented<Seg>
         options={[
-          { key: 'mine', label: 'My classes' },
-          { key: 'all', label: 'All classes' },
+          { key: 'mine', label: 'My courses' },
+          { key: 'all', label: 'All courses' },
         ]}
         value={seg}
         onChange={setSeg}
@@ -23,7 +23,8 @@ export default function Classes() {
         key={seg}
         kind="class"
         only={seg}
-        header={seg === 'all' ? <Text style={[styles.muted, { paddingHorizontal: space(4), paddingTop: space(2) }]}>Join your classes to share notes and ask classmates questions.</Text> : undefined}
+        onSeeAll={() => setSeg('all')}
+        header={seg === 'all' ? <Text style={[styles.muted, { paddingHorizontal: space(4), paddingTop: space(2) }]}>Join your courses to share notes and ask classmates questions.</Text> : undefined}
       />
     </View>
   );

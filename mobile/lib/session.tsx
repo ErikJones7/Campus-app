@@ -3,6 +3,8 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { unregisterPush } from './push';
+import { setMySchool } from './school';
+import { clearSavedTickets } from './tickets';
 import { supabase } from './supabase';
 import { PROFILE_COLUMNS, type Profile, type School } from './types';
 
@@ -66,6 +68,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (error || stError) {
       const saved = await AsyncStorage.getItem(SAVED_PROFILE).then((v) => (v ? JSON.parse(v) : null)).catch(() => null);
       if (saved?.profile?.id === s.user.id) {
+        setMySchool(saved.profile.school_id);
         setProfile((cur) => cur ?? saved.profile);
         setSchool((cur) => cur ?? saved.school);
         setStale(true);
@@ -75,6 +78,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
     const priv = (Array.isArray(st) ? st[0] : st) ?? {};
     const next = p ? ({ ...(p as object), ...priv } as Profile) : null;
+    setMySchool(next?.school_id ?? null);
     setProfile(next);
     setOffline(false);
     setStale(false);
@@ -155,6 +159,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await unregisterPush().catch(() => {});
     await AsyncStorage.removeItem(SAVED_PROFILE).catch(() => {});
+    await clearSavedTickets();
     await supabase.auth.signOut();
     setProfile(null);
     setSchool(null);

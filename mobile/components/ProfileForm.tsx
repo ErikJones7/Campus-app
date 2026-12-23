@@ -136,7 +136,7 @@ export function ProfileForm({ mode, onSaved }: { mode: 'onboarding' | 'edit'; on
         keyboardType="number-pad"
         maxLength={4}
         editable={!yearLocked}
-        hint={yearLocked ? 'Your class year decides which graduating-class page you see, so only an ambassador can change it.' : 'This opens your private graduating-class page. You can set it once.'}
+        hint={yearLocked ? 'Your class year decides which graduating-class page you see, so you can\'t change it here. If it\'s wrong, message a student ambassador: they have a check mark by their name.' : 'This opens your private graduating-class page. You can set it once.'}
       />
       <Field label="Major" value={major} onChangeText={setMajor} placeholder="Optional" maxLength={80} />
       {mode === 'edit' ? (

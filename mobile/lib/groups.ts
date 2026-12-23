@@ -1,3 +1,4 @@
+import { atMySchool } from './school';
 import { supabase } from './supabase';
 import type { ClubEvent, Game, Group, GroupKind, Membership, Profile } from './types';
 
@@ -5,14 +6,16 @@ export const GROUP_SELECT = 'id, school_id, kind, name, code, sport, description
 export const GAME_SELECT = '*, team:groups!games_team_id_fkey(id, name, sport)';
 
 export const KIND_LABEL: Record<GroupKind, { one: string; many: string }> = {
-  class: { one: 'Class', many: 'Classes' },
+  class: { one: 'Course', many: 'Courses' },
   club: { one: 'Club', many: 'Clubs' },
   team: { one: 'Team', many: 'Teams' },
   year: { one: 'Graduating class', many: 'Graduating classes' },
 };
 
-export async function listGroups(kind: GroupKind, search = '') {
+// Pages at your school, or at `schoolId` when a moderator works on another school.
+export async function listGroups(kind: GroupKind, search = '', schoolId?: string) {
   let q = supabase.from('groups').select(GROUP_SELECT).eq('kind', kind).is('merged_into', null).order('name').limit(200);
+  q = schoolId ? q.eq('school_id', schoolId) : atMySchool(q);
   const s = search.trim().replace(/[%,()]/g, '');
   if (s) q = q.or(`name.ilike.%${s}%,code.ilike.%${s}%,sport.ilike.%${s}%`);
   const { data, error } = await q;
@@ -48,7 +51,7 @@ export async function loadMembers(groupId: string) {
 
 export async function loadGames(opts: { teamId?: string; upcoming?: boolean; results?: boolean; limit?: number }) {
   let q = supabase.from('games').select(GAME_SELECT).limit(opts.limit ?? 50);
-  if (opts.teamId) q = q.eq('team_id', opts.teamId);
+  q = opts.teamId ? q.eq('team_id', opts.teamId) : atMySchool(q);
   const now = new Date();
   if (opts.upcoming) q = q.gte('starts_at', new Date(now.getTime() - 3 * 3600 * 1000).toISOString()).in('status', ['scheduled', 'live', 'postponed']).order('starts_at');
   else if (opts.results) q = q.in('status', ['final', 'live']).order('starts_at', { ascending: false });
@@ -83,7 +86,7 @@ export function schoolWeek(now = new Date()) {
 export async function loadWeekGames(teamIds?: string[]) {
   const { start, end } = schoolWeek();
   let q = supabase.from('games').select(GAME_SELECT).gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString()).order('starts_at');
-  if (teamIds) q = q.in('team_id', teamIds.length ? teamIds : ['00000000-0000-0000-0000-000000000000']);
+  q = teamIds ? q.in('team_id', teamIds.length ? teamIds : ['00000000-0000-0000-0000-000000000000']) : atMySchool(q);
   const { data, error } = await q;
   if (error) throw error;
   return (data ?? []) as unknown as Game[];
@@ -91,7 +94,7 @@ export async function loadWeekGames(teamIds?: string[]) {
 
 export async function loadEvents(opts: { groupId?: string; week?: boolean; upcoming?: boolean; limit?: number }) {
   let q = supabase.from('events').select(EVENT_SELECT).order('starts_at').limit(opts.limit ?? 100);
-  if (opts.groupId) q = q.eq('group_id', opts.groupId);
+  q = opts.groupId ? q.eq('group_id', opts.groupId) : atMySchool(q);
   if (opts.week) {
     const { start, end } = schoolWeek();
     q = q.gte('starts_at', start.toISOString()).lt('starts_at', end.toISOString());
@@ -160,4 +163,26 @@ export async function loadJoinRequests(groupId: string) {
     .order('created_at');
   if (error) throw error;
   return (data ?? []) as unknown as JoinRequest[];
+}
+
+// Everyone who belongs to a page: its members, or for a graduating class every student in that year.
+export type PagePerson = Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'handle'>;
+export async function loadPagePeople(groupId: string): Promise<PagePerson[]> {
+  const g = await loadGroup(groupId);
+  if (!g) return [];
+  if (g.kind === 'year') {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, display_name, avatar_path, handle')
+      .eq('school_id', g.school_id)
+      .eq('class_year', g.class_year!)
+      .eq('onboarded', true)
+      .order('display_name')
+      .limit(500);
+    if (error) throw error;
+    return (data ?? []) as PagePerson[];
+  }
+  const { data, error } = await supabase.from('group_members').select('profile:profiles(id, display_name, avatar_path, handle)').eq('group_id', groupId).limit(500);
+  if (error) throw error;
+  return ((data ?? []) as unknown as { profile: PagePerson | null }[]).flatMap((r) => r.profile ?? []).sort((a, b) => a.display_name.localeCompare(b.display_name));
 }

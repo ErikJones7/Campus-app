@@ -1,9 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { ProfileView } from '@/components/ProfileHeader';
-import { ActionSheet, Button, Confirm, Empty, Icon, icons, styles, type SheetAction } from '@/components/ui';
+import { ActionSheet, Button, Confirm, Empty, Icon, icons, LoadFailed, styles, type SheetAction } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { isModerator, useSession } from '@/lib/session';
@@ -16,15 +16,19 @@ export default function UserProfile() {
   const { profile: me, school } = useSession();
   const [p, setP] = useState<Profile | null>(null);
   const [missing, setMissing] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [confirmBlock, setConfirmBlock] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [status, setStatus] = useState<FriendStatus | null>(null);
   const [confirmUnfriend, setConfirmUnfriend] = useState(false);
+  const [muteDays, setMuteDays] = useState<number | null>(null);
   const [key, setKey] = useState(0);
 
   async function load() {
-    const { data } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', id).maybeSingle();
+    const { data, error } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', id).maybeSingle();
+    setFailed(error ? friendlyError(error) : null);
+    if (error) return;
     if (!data) setMissing(true);
     else {
       let extra = {};
@@ -71,13 +75,14 @@ export default function UserProfile() {
   }
 
   async function mute(days: number) {
+    setMuteDays(null);
     const { error } = await supabase.rpc('mod_mute', { p_user: id, p_days: days });
     setNote(error ? friendlyError(error) : days ? `Muted for ${days} day${days > 1 ? 's' : ''}.` : 'Mute removed.');
     load();
   }
 
   if (missing) return <Empty title="This profile isn't available" />;
-  if (!p) return null;
+  if (!p) return failed ? <LoadFailed message={failed} onRetry={load} /> : <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} />;
 
   const friendLabel = { none: 'Add friend', requested: 'Requested', incoming: 'Accept request', friends: 'Friends', self: '' }[status ?? 'none'];
   const actions: SheetAction[] = [
@@ -86,8 +91,8 @@ export default function UserProfile() {
   ];
   if (isModerator(me) && p.role !== 'owner') {
     actions.push({ label: `Correct class year (moderator)`, onPress: () => router.push({ pathname: '/settings/class-year', params: { id, year: String(p.class_year ?? '') } }) });
-    actions.push({ label: 'Mute for 1 day (moderator)', onPress: () => mute(1) });
-    actions.push({ label: 'Mute for 7 days (moderator)', onPress: () => mute(7) });
+    actions.push({ label: 'Mute for 1 day (moderator)', onPress: () => setMuteDays(1) });
+    actions.push({ label: 'Mute for 7 days (moderator)', onPress: () => setMuteDays(7) });
     if (p.muted_until && new Date(p.muted_until) > new Date()) actions.push({ label: 'Remove mute (moderator)', onPress: () => mute(0) });
   }
 
@@ -150,6 +155,15 @@ export default function UserProfile() {
         destructive
         onCancel={() => setConfirmBlock(false)}
         onConfirm={block}
+      />
+      <Confirm
+        visible={muteDays !== null}
+        title={`Mute ${p.display_name} for ${muteDays === 1 ? '1 day' : `${muteDays} days`}?`}
+        body="They can still read, but can't post, reply or message until then. They'll see when it ends. This is logged."
+        confirmLabel="Mute"
+        destructive
+        onCancel={() => setMuteDays(null)}
+        onConfirm={() => muteDays && mute(muteDays)}
       />
       <Confirm
         visible={confirmUnfriend}

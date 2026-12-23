@@ -23,9 +23,9 @@ export default function Privacy() {
       <h2>Who can see what</h2>
       <p>
         Only verified students at your school can see your profile and posts. Students at other schools cannot. School
-        faculty, staff and administrators have no access. Student ambassadors at your school can see reported content to
-        moderate it. The owner of {APP_NAME} can see account details to run and protect the service, and is the only person who
-        can see who wrote an anonymous suggestion; every such lookup is logged.
+        faculty, staff and administrators have no access. Student ambassadors at your school and the owner of
+        {APP_NAME} can see campus posts, and can see friends-only posts only when someone reports them or the word filter flags
+        them. The owner can also see account details, such as your email address, to run and protect the service.
       </p>
 
       <h2>Where it is stored</h2>
@@ -51,7 +51,7 @@ export default function Privacy() {
       <ul>
         <li>Download a copy of your data in the app under Settings, then Download my data.</li>
         <li>Edit or delete your posts and profile at any time.</li>
-        <li>Delete your account in the app under Settings, then Delete account. This removes your profile, posts, comments, photos, votes and suggestions.</li>
+        <li>Delete your account in the app under Settings, then Delete account. This removes your profile, posts, comments, photos and likes.</li>
         <li>If an account is banned, we keep a one-way scrambled copy of the email address so it can&apos;t sign up again.</li>
       </ul>
 

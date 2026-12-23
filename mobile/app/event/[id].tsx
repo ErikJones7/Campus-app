@@ -1,18 +1,21 @@
 import { Image } from 'expo-image';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Platform, Pressable, ScrollView, Share, View } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { GroupAvatar } from '@/components/Pages';
 import { QrCode } from '@/components/QrCode';
 import { EVENT_KIND } from '@/components/Schedule';
+import { TakeDown } from '@/components/TakeDown';
 import { Text } from '@/components/Text';
-import { ActionSheet, Button, Empty, ErrorText, Icon, icons, styles } from '@/components/ui';
+import { ActionSheet, Button, Confirm, Empty, ErrorText, Icon, icons, LoadFailed, RetryBar, styles } from '@/components/ui';
+import { APP_NAME } from '@/constants/config';
 import { colors, radius, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { EVENT_SELECT, formatTime, weekdayLabel } from '@/lib/groups';
 import { useSignedUrls } from '@/lib/images';
-import { useSession } from '@/lib/session';
+import { isModerator, useSession } from '@/lib/session';
+import { saveEvent, savedEvent } from '@/lib/tickets';
 import { supabase } from '@/lib/supabase';
 import type { CampusEvent, Profile, Rsvp, Ticket } from '@/lib/types';
 
@@ -34,6 +37,22 @@ export default function EventScreen() {
   const [error, setError] = useState<string | null>(null);
   const [cover] = useSignedUrls('post-images', e?.cover_path ? [e.cover_path] : []);
 
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [confirmHide, setConfirmHide] = useState(false);
+  const [offline, setOffline] = useState(false);
+
+  // The copy saved on this phone shows first, so a ticket opens at once and without signal.
+  useEffect(() => {
+    let live = true;
+    savedEvent(profile!.id, id).then((s) => {
+      if (!live || !s) return;
+      setE((cur) => cur ?? s.event);
+      setTicket((cur) => cur ?? s.ticket);
+      setRsvp((cur) => cur ?? s.rsvp);
+    });
+    return () => { live = false; };
+  }, [id, profile]);
+
   const load = useCallback(async () => {
     const me = profile!.id;
     const [{ data: ev, error: err }, { data: mine }, { data: t }, { data: g }, statsRes] = await Promise.all([
@@ -44,10 +63,14 @@ export default function EventScreen() {
       // Only organizers may read check-in numbers, so this also tells us who can manage the event.
       supabase.rpc('event_checkin_stats', { p_event: id }),
     ]);
-    if (err) setError(friendlyError(err));
+    setOffline(!!err);
+    if (err) return setError(friendlyError(err));
+    setError(null);
+    const answered = ((mine as { status: Rsvp } | null)?.status ?? null) as Rsvp;
     setE((ev as unknown as CampusEvent) ?? null);
-    setRsvp(((mine as { status: Rsvp } | null)?.status ?? null) as Rsvp);
+    setRsvp(answered);
     setTicket((t as Ticket | null) ?? null);
+    if (ev) saveEvent(me, { event: ev as unknown as CampusEvent, ticket: (t as Ticket | null) ?? null, rsvp: answered });
     setGoing(((g ?? []) as unknown as { user: Person | null }[]).map((r) => r.user).filter(Boolean) as Person[]);
     setOrganizer(!statsRes.error);
     setStats(statsRes.error ? null : (statsRes.data as { tickets: number; checked_in: number }));
@@ -55,6 +78,7 @@ export default function EventScreen() {
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
+  if (e === undefined && error) return <View style={styles.screen}><LoadFailed message={error} onRetry={load} /></View>;
   if (e === undefined) return <View style={[styles.screen, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={colors.primary} /></View>;
   if (!e) return <View style={styles.screen}><Empty title="This event isn't available" body="It may have been deleted." /></View>;
 
@@ -65,12 +89,18 @@ export default function EventScreen() {
   const closed = e.canceled || over;
 
   async function answer(next: Rsvp) {
+    setConfirmCancel(false);
     setBusy(true);
     setError(null);
     const { error: err } = await supabase.rpc('rsvp_event', { p_event: id, p_status: next });
     setBusy(false);
     if (err) return setError(friendlyError(err));
     load();
+  }
+
+  function share() {
+    const when = `${start.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}, ${formatTime(e!.starts_at)}`;
+    Share.share({ message: [e!.title, when, e!.location, `On ${APP_NAME}`].filter(Boolean).join('\n') }).catch(() => {});
   }
 
   async function addToCalendar() {
@@ -108,6 +138,7 @@ export default function EventScreen() {
               <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>Canceled</Text>
             </View>
           ) : null}
+          {offline ? <RetryBar message={ticket ? 'No connection. This is the copy saved on your phone.' : error} onRetry={load} /> : null}
           <Text style={{ fontSize: 14, fontWeight: '600', color: colors.accentInk }}>{EVENT_KIND[e.kind]}{e.ticketed ? ' · Free tickets' : ''}</Text>
           <Text style={{ fontSize: 26, fontWeight: '700', color: colors.text }}>{e.title}</Text>
 
@@ -154,6 +185,10 @@ export default function EventScreen() {
             </View>
           ) : null}
 
+          <View style={{ flexDirection: 'row', gap: space(2), marginTop: space(4) }}>
+            <Button title="Post about it" kind="secondary" onPress={() => router.push({ pathname: '/compose', params: { eventId: e.id } })} style={{ flex: 1 }} />
+            <Button title="Share" kind="secondary" onPress={share} style={{ flex: 1 }} />
+          </View>
           <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: '700', color: colors.text, marginTop: space(5) }}>
             {e.going_count} going{e.interested_count ? ` · ${e.interested_count} interested` : ''}
           </Text>
@@ -169,7 +204,7 @@ export default function EventScreen() {
           ) : (
             <Text style={{ color: colors.muted, fontSize: 15 }}>No one yet. Be the first.</Text>
           )}
-          <ErrorText>{error}</ErrorText>
+          {!offline ? <ErrorText>{error}</ErrorText> : null}
         </View>
       </ScrollView>
 
@@ -180,16 +215,16 @@ export default function EventScreen() {
           <View style={{ flexDirection: 'row', gap: space(2) }}>
             <Button
               title={rsvp === 'going' ? 'Going ✓' : full ? 'Full' : e.ticketed ? 'Get free ticket' : 'Going'}
-              kind={rsvp === 'going' ? 'secondary' : 'primary'}
+              kind={rsvp === 'going' ? 'primary' : 'secondary'}
               disabled={busy || full}
-              onPress={() => answer(rsvp === 'going' ? null : 'going')}
+              onPress={() => (rsvp === 'going' ? (ticket && ticket.status !== 'canceled' ? setConfirmCancel(true) : answer(null)) : answer('going'))}
               style={{ flex: 2 }}
             />
             <Button
               title={rsvp === 'interested' ? 'Interested ✓' : 'Interested'}
-              kind="secondary"
+              kind={rsvp === 'interested' ? 'primary' : 'secondary'}
               disabled={busy}
-              onPress={() => answer(rsvp === 'interested' ? null : 'interested')}
+              onPress={() => (rsvp === 'going' && ticket && ticket.status !== 'canceled' ? setConfirmCancel(true) : answer(rsvp === 'interested' ? null : 'interested'))}
               style={{ flex: 1.4 }}
             />
             {Platform.OS !== 'web' ? (
@@ -207,7 +242,19 @@ export default function EventScreen() {
         actions={[
           ...(Platform.OS !== 'web' ? [{ label: 'Add to calendar', onPress: addToCalendar }] : []),
           { label: 'Report event', destructive: true, onPress: () => router.push({ pathname: '/report', params: { type: 'event', id: e.id } }) },
+          ...(isModerator(profile) && e.created_by !== profile?.id ? [{ label: 'Take down (moderator)', destructive: true, onPress: () => setConfirmHide(true) }] : []),
         ]}
+      />
+      <TakeDown visible={confirmHide} type="event" id={e.id} onClose={() => setConfirmHide(false)} onDone={() => router.back()} />
+      <Confirm
+        visible={confirmCancel}
+        title="Give up your ticket?"
+        body={e.capacity ? 'Your place goes to someone else. If the event fills up, you may not get it back.' : 'The code on it stops working. You can get a new one later.'}
+        confirmLabel="Give up ticket"
+        cancelLabel="Keep it"
+        destructive
+        onCancel={() => setConfirmCancel(false)}
+        onConfirm={() => answer(null)}
       />
     </View>
   );

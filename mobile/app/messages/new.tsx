@@ -8,6 +8,7 @@ import { colors, radius, space } from '@/constants/theme';
 import { createGroupChat, openDirectChat } from '@/lib/chat';
 import { friendlyError } from '@/lib/errors';
 import { useSession } from '@/lib/session';
+import { atMySchool } from '@/lib/school';
 import { supabase } from '@/lib/supabase';
 import type { Profile } from '@/lib/types';
 
@@ -42,9 +43,7 @@ export default function NewMessage() {
     const s = query.trim().replace(/^@/, '').replace(/[%,()]/g, '');
     if (s.length < 2) return setFound([]);
     const t = setTimeout(async () => {
-      const { data } = await supabase
-        .from('profiles')
-        .select(PERSON)
+      const { data } = await atMySchool(supabase.from('profiles').select(PERSON))
         .or(`display_name.ilike.%${s}%,handle.ilike.%${s}%`)
         .eq('onboarded', true)
         .neq('id', profile!.id)

@@ -73,7 +73,7 @@ export default function Inbox() {
           onChange={setTab}
         />
       </View>
-      <ErrorText>{error}</ErrorText>
+      <ErrorText inset>{error}</ErrorText>
       <FlatList
         data={list ?? []}
         keyExtractor={(c) => c.chat_id}
@@ -87,7 +87,7 @@ export default function Inbox() {
         }
         ListEmptyComponent={
           list === null ? undefined : tab === 'active' ? (
-            <Empty title="No messages yet" body="Start a chat with a friend, or a group chat with a few people." />
+            <Empty title="No messages yet" body="Start a chat with a friend, or a group chat with a few people." action={{ label: 'New message', onPress: () => router.push('/messages/new') }} />
           ) : (
             <Empty title="No message requests" body="Messages from people who aren't your friends show up here first." />
           )

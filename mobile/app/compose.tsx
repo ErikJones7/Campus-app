@@ -5,19 +5,20 @@ import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, Sc
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
 import { GroupAvatar } from '@/components/Pages';
+import { SharedCard } from '@/components/SharedCard';
 import { Text, TextInput } from '@/components/Text';
-import { Chip, ErrorText, Icon, icons, type IconName } from '@/components/ui';
+import { Chip, ErrorText, Icon, icons, useDiscardGuard, type IconName } from '@/components/ui';
 import { colors, fonts, radius, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
-import { myMemberships } from '@/lib/groups';
+import { loadGame, myMemberships } from '@/lib/groups';
 import { uploadImage, uploadMedia, type Bucket } from '@/lib/images';
 import { cropPhoto, fileSizeLabel, MAX_VIDEO, pickFile, pickFromLibrary, takeWithCamera, useLatestPhoto, videoPoster, type PickedFile } from '@/lib/media';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
-import type { Group, PostKind } from '@/lib/types';
+import type { Group, Post, PostKind } from '@/lib/types';
 
 type Attach =
-  | { kind: 'images'; items: { uri: string }[] }
+  | { kind: 'images'; items: { uri: string; aspect: number }[] }
   | { kind: 'video'; uri: string; mimeType?: string | null; poster: string }
   | { kind: 'file'; file: PickedFile }
   | null;
@@ -28,7 +29,7 @@ type Target = { id: string | null; name: string; kind: Group['kind'] | null; off
 export default function Compose() {
   const { profile, school } = useSession();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ groupId?: string; groupName?: string; groupKind?: Group['kind']; leader?: string }>();
+  const params = useLocalSearchParams<{ groupId?: string; groupName?: string; groupKind?: Group['kind']; leader?: string; eventId?: string; gameId?: string }>();
   const campus: Target = { id: null, name: school?.short_name || school?.name || 'Campus', kind: null, officer: false };
   const friendsOnly: Target = { id: null, name: 'Friends', kind: null, officer: false, friends: true };
   const same = (a: Target, b: Target) => a.id === b.id && !!a.friends === !!b.friends;
@@ -41,7 +42,17 @@ export default function Compose() {
   const [opening, setOpening] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [about, setAbout] = useState<Pick<Post, 'event' | 'game'> | null>(null);
   const latest = useLatestPhoto();
+  const dirty = !!body.trim() || !!attach;
+  const { dialog, leave } = useDiscardGuard(dirty && !busy, "Your post hasn't been shared yet.");
+
+  // Opened from an event or a game: that goes along as a card with its real date and place.
+  useEffect(() => {
+    if (params.eventId) {
+      supabase.from('events').select('id, title, starts_at, location, canceled').eq('id', params.eventId).maybeSingle().then(({ data }) => data && setAbout({ event: data as unknown as Post['event'] }));
+    } else if (params.gameId) loadGame(params.gameId).then((g) => g && setAbout({ game: g as unknown as Post['game'] })).catch(() => {});
+  }, [params.eventId, params.gameId]);
 
   // Everywhere you can post: the whole campus, your class year, and every page you're on.
   useEffect(() => {
@@ -52,7 +63,7 @@ export default function Compose() {
         .filter((m) => m.group && m.group.kind !== 'year')
         .map((m) => ({ id: m.group_id, name: m.group!.name, kind: m.group!.kind, officer: m.role !== 'member', group: m.group }));
       if (profile.class_year) {
-        const { data } = await supabase.from('groups').select('id, name, kind, code, avatar_path, verified').eq('kind', 'year').eq('class_year', profile.class_year).maybeSingle();
+        const { data } = await supabase.from('groups').select('id, name, kind, code, avatar_path, verified').eq('school_id', profile.school_id).eq('kind', 'year').eq('class_year', profile.class_year).maybeSingle();
         if (data) list.unshift({ id: data.id, name: data.name, kind: 'year', officer: mine.some((m) => m.group_id === data.id && m.role !== 'member'), group: data });
       }
       setTargets(list);
@@ -67,6 +78,7 @@ export default function Compose() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
+  const pageOf = target.group ?? targets.find((t) => t.id === target.id)?.group;
   const images = attach?.kind === 'images' ? attach.items : [];
   const canAddPhoto = !attach || (attach.kind === 'images' && images.length < 4);
 
@@ -85,10 +97,11 @@ export default function Compose() {
 
   async function addPhotos(list: { uri: string; width?: number; height?: number }[]) {
     const out = [...images];
-    for (const p of list) {
+    const total = Math.min(4, images.length + list.length);
+    for (const [i, p] of list.entries()) {
       if (out.length >= 4) break;
-      const c = await cropPhoto(p, 'post');
-      if (c) out.push({ uri: c.uri });
+      const c = await cropPhoto(p, 'post', { aspect: out[0]?.aspect, title: total > 1 ? `Photo ${images.length + i + 1} of ${total}` : undefined });
+      if (c) out.push({ uri: c.uri, aspect: out[0]?.aspect ?? c.width / c.height });
     }
     if (out.length) setAttach({ kind: 'images', items: out });
   }
@@ -118,23 +131,23 @@ export default function Compose() {
       if (f) setAttach({ kind: 'file', file: f });
     });
 
-  const empty = !body.trim() && !attach;
+  const empty = !dirty && !about;
 
   async function post() {
     setError(null);
     if (empty) return setError('Write something or attach something.');
     setBusy(true);
     const uploaded: { bucket: Bucket; path: string }[] = [];
-    const up = async (bucket: Bucket, uri: string, type?: string | null) => {
-      const path = await uploadMedia(bucket, profile!.school_id, profile!.id, uri, type);
+    const up = async (bucket: Bucket, uri: string, type?: string | null, aspect?: number) => {
+      const path = await uploadMedia(bucket, profile!.school_id, profile!.id, uri, type, aspect);
       uploaded.push({ bucket, path });
       return path;
     };
     try {
-      const row: Record<string, unknown> = { body: body.trim(), image_paths: [], group_id: target.id, kind, audience: target.friends ? 'friends' : 'campus' };
+      const row: Record<string, unknown> = { body: body.trim(), image_paths: [], group_id: target.id, kind, audience: target.friends ? 'friends' : 'campus', event_id: about?.event?.id ?? null, game_id: about?.game?.id ?? null };
       if (attach?.kind === 'images') {
         const paths: string[] = [];
-        for (const img of attach.items) paths.push(await up('post-images', img.uri, 'image/jpeg'));
+        for (const img of attach.items) paths.push(await up('post-images', img.uri, 'image/jpeg', img.aspect));
         row.image_paths = paths;
       } else if (attach?.kind === 'video') {
         row.video_path = await up('post-videos', attach.uri, attach.mimeType || 'video/mp4');
@@ -146,7 +159,7 @@ export default function Compose() {
       }
       const { error } = await supabase.from('posts').insert(row);
       if (error) throw error;
-      router.back();
+      leave(() => router.back());
     } catch (e) {
       for (const u of uploaded) await supabase.storage.from(u.bucket).remove([u.path]);
       setError(e instanceof Error && !('code' in e) ? e.message : friendlyError(e));
@@ -154,6 +167,11 @@ export default function Compose() {
     }
   }
 
+  // Announcements speak for the page and notify people; every other post is from you.
+  const asPage = kind === 'announcement' && !!target.id;
+  const from = asPage
+    ? `From ${target.name}. ${target.kind === 'year' ? 'Everyone in the class' : 'Everyone who follows or belongs to it'} gets a notification.`
+    : target.id && target.officer ? 'From you, not the page. Pick Announcement to speak for the page.' : null;
   const placeholder = kind === 'question' ? 'Do we have a test tomorrow?' : kind === 'note' ? 'Share notes. Attach a photo or a PDF.' : target.id ? 'Write something…' : 'What’s happening?';
   const tools: { key: string; label: string; icon: IconName; onPress: () => void; disabled: boolean; thumb?: string | null }[] = [
     { key: 'photo', label: 'Add photos', icon: icons.photo, onPress: pickPhotos, disabled: !canAddPhoto, thumb: latest.uri },
@@ -181,7 +199,7 @@ export default function Compose() {
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: space(4), paddingTop: space(2) }} keyboardShouldPersistTaps="handled">
         <View style={{ flexDirection: 'row', gap: space(3) }}>
-          <Avatar path={profile?.avatar_path} name={profile?.display_name} size={42} />
+          {asPage && pageOf ? <GroupAvatar group={pageOf} size={42} round /> : <Avatar path={profile?.avatar_path} name={profile?.display_name} size={42} />}
           <View style={{ flex: 1 }}>
             <Pressable
               accessibilityRole="button"
@@ -199,6 +217,7 @@ export default function Compose() {
                 ))}
               </View>
             ) : null}
+            {from ? <Text accessibilityLiveRegion="polite" style={{ color: colors.muted, fontSize: 13, lineHeight: 18, marginBottom: space(2) }}>{from}</Text> : null}
             <TextInput
               value={body}
               onChangeText={setBody}
@@ -210,6 +229,7 @@ export default function Compose() {
               autoFocus
               style={{ fontSize: 19, lineHeight: 26, color: colors.text, minHeight: 100, textAlignVertical: 'top', paddingTop: 0, outlineWidth: 0, outlineStyle: 'none' } as object}
             />
+            {about ? <SharedCard event={about.event} game={about.game} link={false} /> : null}
             <Attachment attach={attach} onRemove={(i) => (attach?.kind === 'images' && attach.items.length > 1 && i !== undefined ? setAttach({ kind: 'images', items: attach.items.filter((_, j) => j !== i) }) : setAttach(null))} />
             <ErrorText>{error}</ErrorText>
           </View>
@@ -257,7 +277,7 @@ export default function Compose() {
                 }}
                 style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(5) }}
               >
-                {t.group ? <GroupAvatar group={t.group} size={36} round /> : <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><Icon name={t.friends ? icons.friends : icons.grad} size={20} color={colors.primary} /></View>}
+                {t.group ? <GroupAvatar group={t.group} size={36} round /> : <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}><Icon name={t.friends ? icons.friends : icons.megaphone} size={20} color={colors.primary} /></View>}
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.text, fontFamily: fonts.text[600], fontSize: 15 }}>{t.name}</Text>
                   <Text style={{ color: colors.muted, fontSize: 12 }}>{t.id ? (t.kind === 'year' ? 'Only your class year' : 'Shows on the page and the Following tab') : t.friends ? 'Only your friends, in their Friends tab' : 'Everyone at your school'}</Text>
@@ -268,6 +288,7 @@ export default function Compose() {
           </ScrollView>
         </View>
       </Modal>
+      {dialog}
     </KeyboardAvoidingView>
   );
 }
@@ -284,7 +305,7 @@ function Attachment({ attach, onRemove }: { attach: Attach; onRemove: (i?: numbe
     return (
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: space(3) }}>
         {attach.items.map((img, i) => (
-          <View key={img.uri} style={{ width: one ? '80%' : '48%', aspectRatio: 4 / 5 }}>
+          <View key={img.uri} style={{ width: one ? '80%' : '48%', aspectRatio: img.aspect }}>
             <Image source={{ uri: img.uri }} accessibilityLabel={`Selected photo ${i + 1}`} style={{ width: '100%', height: '100%', borderRadius: radius }} />
             {remove('Remove photo', i)}
           </View>

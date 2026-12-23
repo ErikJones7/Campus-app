@@ -56,7 +56,7 @@ export default function EditGroup() {
 
   async function pick(which: 'avatar' | 'banner') {
     try {
-      const c = await pickAndCrop(which);
+      const c = await pickAndCrop(which === 'avatar' ? 'pagePhoto' : 'banner');
       if (!c) return;
       setBusy(true);
       const path = await uploadImage('avatars', profile!.school_id, profile!.id, c.uri, 'image/jpeg');

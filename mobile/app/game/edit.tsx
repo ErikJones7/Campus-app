@@ -33,18 +33,24 @@ export default function EditGame() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // An existing game must load before the form appears; saving blank defaults would overwrite it.
-  const [state, setState] = useState<'loading' | 'ready' | 'failed' | 'missing'>(id ? 'loading' : 'ready');
+  const [state, setState] = useState<'loading' | 'ready' | 'failed' | 'missing' | 'denied'>('loading');
   // True once the game is live on the server, so each +1 can be sent straight away.
   const [liveOnServer, setLiveOnServer] = useState(false);
   const [scoreSave, setScoreSave] = useState<ScoreSave>('idle');
 
   const load = useCallback(async () => {
-    if (!id) return;
     setState('loading');
+    if (!id) {
+      const { data: can, error: e } = await supabase.rpc('can_manage_group', { p_group: team });
+      return setState(e ? 'failed' : can ? 'ready' : 'denied');
+    }
     const { data, error: e } = await supabase.from('games').select('*').eq('id', id).maybeSingle();
     if (e) return setState('failed');
     const g = data as Game | null;
     if (!g) return setState('missing');
+    const { data: can, error: e2 } = await supabase.rpc('can_manage_group', { p_group: g.team_id });
+    if (e2) return setState('failed');
+    if (!can) return setState('denied');
     setOpponent(g.opponent);
     setStarts(new Date(g.starts_at));
     setLocation(g.location ?? '');
@@ -54,8 +60,11 @@ export default function EditGame() {
     setOurs(g.our_score == null ? '' : String(g.our_score));
     setTheirs(g.their_score == null ? '' : String(g.their_score));
     setState('ready');
-  }, [id]);
+  }, [id, team]);
   useEffect(() => { load(); }, [load]);
+
+  // A message about a field goes away once something changes.
+  useEffect(() => setError(null), [opponent, starts, status]);
 
   const scored = status === 'final' || status === 'live';
   // Scores tapped during a live game save on their own, so only the other fields can be lost.
@@ -140,7 +149,7 @@ export default function EditGame() {
     return (
       <View style={styles.screen}>
         {title}
-        {state === 'loading' ? <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} /> : state === 'failed' ? <LoadFailed onRetry={load} /> : <Empty title="This game isn't available" body="It may have been deleted." />}
+        {state === 'loading' ? <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} /> : state === 'failed' ? <LoadFailed onRetry={load} /> : state === 'denied' ? <Empty title="You can't edit this team" body="Only the people running a team can add or change its games." /> : <Empty title="This game isn't available" body="It may have been deleted." />}
       </View>
     );
 

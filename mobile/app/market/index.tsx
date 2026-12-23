@@ -111,9 +111,9 @@ export default function Market() {
         }
         ListEmptyComponent={
           items === null ? undefined : tab === 'mine' ? (
-            <Empty title="You haven't listed anything" body="Tap Sell to post a textbook, a couch, tickets or anything else." />
+            <Empty title="You haven't listed anything" body="Tap Sell to post a textbook, a couch, tickets or anything else." action={{ label: 'Sell something', onPress: () => router.push('/market/sell') }} />
           ) : (
-            <Empty title="Nothing here yet" body={query || category ? 'Try a different search or category.' : 'Be the first to sell something at your school.'} />
+            <Empty title="Nothing here yet" body={query || category ? 'Try a different search or category.' : 'Be the first to sell something at your school.'} action={query || category ? undefined : { label: 'Sell something', onPress: () => router.push('/market/sell') }} />
           )
         }
         renderItem={({ item }) => <ListingTile l={item} width={cardW} showStatus={tab === 'mine'} />}

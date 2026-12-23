@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { Divider, GroupRow } from '@/components/Pages';
-import { Confirm, ErrorText, styles } from '@/components/ui';
+import { Button, Confirm, ErrorText, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { listGroups, loadGroup } from '@/lib/groups';
@@ -19,11 +19,12 @@ export default function MergeGroup() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    loadGroup(id).then(async (g) => {
+    (async () => {
+      const g = await loadGroup(id);
       if (!g || g.kind === 'year') return;
       setSource(g);
-      setOptions((await listGroups(g.kind)).filter((x) => x.id !== g.id));
-    });
+      setOptions((await listGroups(g.kind, '', g.school_id)).filter((x) => x.id !== g.id && !x.hidden));
+    })().catch((e) => setError(friendlyError(e)));
   }, [id]);
 
   async function merge() {
@@ -50,7 +51,7 @@ export default function MergeGroup() {
         }
         renderItem={({ item, index }) => (
           <View style={{ backgroundColor: colors.card }}>
-            <GroupRow group={item} right={<Text style={{ color: colors.primary, fontWeight: '600' }} onPress={() => setTarget(item)}>Merge here</Text>} />
+            <GroupRow group={item} subtitle={[item.code ?? item.sport, `${item.member_count} ${item.member_count === 1 ? 'member' : 'members'}`].filter(Boolean).join(' · ')} right={<Button title="Merge here" kind="ghost" onPress={() => setTarget(item)} />} />
             {index < options.length - 1 ? <Divider /> : null}
           </View>
         )}

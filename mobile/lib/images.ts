@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 export type Bucket = 'avatars' | 'post-images' | 'post-videos' | 'post-files' | 'chat-media';
 
 // Photos live under <school>/<user>/<file> so storage rules can check both.
-export async function uploadImage(bucket: Bucket, schoolId: string, userId: string, uri: string, mimeType?: string | null) {
+export async function uploadImage(bucket: Bucket, schoolId: string, userId: string, uri: string, mimeType?: string | null, aspect?: number) {
   // Re-save every still photo before upload. This drops hidden metadata such as GPS location.
   if (mimeType && /^image\/(jpeg|jpg|png|heic|heif|webp)$/i.test(mimeType)) {
     uri = await stripPhotoMetadata(uri);
@@ -14,7 +14,7 @@ export async function uploadImage(bucket: Bucket, schoolId: string, userId: stri
   const body = await res.arrayBuffer();
   const type = mimeType || res.headers.get('content-type') || 'image/jpeg';
   const ext = extFor(type);
-  const path = `${schoolId}/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const path = `${schoolId}/${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}${aspect ? `-a${Math.round(aspect * 100)}` : ''}.${ext}`;
   const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType: type, upsert: false });
   if (error) throw error;
   return path;
@@ -89,4 +89,11 @@ export async function deleteAllMyImages(schoolId: string, userId: string) {
       await supabase.storage.from(bucket).remove(data.map((f) => `${schoolId}/${userId}/${f.name}`));
     }
   }
+}
+
+// A post photo's width divided by its height. It is kept in the file name, so a feed can leave the right
+// space before the photo loads. Older photos are all 4:5.
+export function photoAspect(path: string | null | undefined) {
+  const n = Number(/-a(\d{2,3})\.\w+$/.exec(path ?? '')?.[1]);
+  return n ? Math.min(1.91, Math.max(0.8, n / 100)) : 0.8;
 }

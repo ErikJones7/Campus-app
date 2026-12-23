@@ -1,13 +1,14 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 import { GroupDirectory } from '@/components/GroupDirectory';
 import { byDay, DayHeader, GameRow, LiveScoreCard, weekRangeLabel } from '@/components/Schedule';
 import { Text } from '@/components/Text';
-import { Empty, ErrorText, SectionTitle, Segmented, styles } from '@/components/ui';
+import { Empty, LoadFailed, RetryBar, SectionTitle, Segmented, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
-import { loadGames, loadWeekGames, schoolWeek } from '@/lib/groups';
+import { isLiveNow, loadGames, loadWeekGames, schoolWeek } from '@/lib/groups';
+import { onGameChange } from '@/lib/live';
 import type { Game } from '@/lib/types';
 
 type Seg = 'mine' | 'all' | 'scores' | 'upcoming';
@@ -28,7 +29,7 @@ export default function Sports() {
         value={seg}
         onChange={setSeg}
       />
-      {seg === 'mine' || seg === 'all' ? <GroupDirectory key={seg} kind="team" only={seg} /> : seg === 'scores' ? <Scores /> : <Upcoming />}
+      {seg === 'mine' || seg === 'all' ? <GroupDirectory key={seg} kind="team" only={seg} onSeeAll={() => setSeg('all')} /> : seg === 'scores' ? <Scores /> : <Upcoming />}
     </View>
   );
 }
@@ -55,13 +56,14 @@ function useLoader<T>(fn: () => Promise<T>, empty: T) {
       load();
     }, [load]),
   );
+  useEffect(() => onGameChange(load), [load]);
   const refresh = <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} />;
-  return { data, loading, error, refresh };
+  return { data, loading, error, refresh, retry: load };
 }
 
 function Scores() {
-  const { data: games, loading, error, refresh } = useLoader(() => loadGames({ results: true }), [] as Game[]);
-  const live = games.filter((g) => g.status === 'live');
+  const { data: games, loading, error, refresh, retry } = useLoader(() => loadGames({ results: true }), [] as Game[]);
+  const live = games.filter((g) => isLiveNow(g));
   const finals = games.filter((g) => g.status === 'final');
   return (
     <FlatList
@@ -70,7 +72,7 @@ function Scores() {
       renderItem={({ item }) => <GameRow game={item} />}
       ListHeaderComponent={
         <View>
-          <ErrorText>{error}</ErrorText>
+          {games.length ? <RetryBar message={error} onRetry={retry} /> : null}
           {live.map((g) => (
             <LiveScoreCard key={g.id} game={g} />
           ))}
@@ -80,7 +82,7 @@ function Scores() {
       ListEmptyComponent={
         loading ? (
           <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} />
-        ) : live.length ? undefined : (
+        ) : error ? <LoadFailed message={error} onRetry={retry} /> : live.length ? undefined : (
           <Empty title="No scores yet" body="Captains post live and final scores from their team page." />
         )
       }
@@ -91,7 +93,7 @@ function Scores() {
 }
 
 function Upcoming() {
-  const { data: games, loading, error, refresh } = useLoader(async () => {
+  const { data: games, loading, error, refresh, retry } = useLoader(async () => {
     const soon = Date.now() - 3 * 3600 * 1000;
     return (await loadWeekGames()).filter((g) => g.status !== 'final' && new Date(g.starts_at).getTime() >= soon);
   }, [] as Game[]);
@@ -104,14 +106,14 @@ function Upcoming() {
       renderItem={({ item }) => (item.type === 'day' ? <DayHeader iso={item.iso} /> : <GameRow game={item.item} />)}
       ListHeaderComponent={
         <View>
-          <ErrorText>{error}</ErrorText>
+          {games.length ? <RetryBar message={error} onRetry={retry} /> : null}
           <Text style={{ color: colors.muted, fontSize: 14, paddingHorizontal: space(4), paddingTop: space(2) }}>{weekRangeLabel(start, end)}</Text>
         </View>
       }
       ListEmptyComponent={
         loading ? (
           <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} />
-        ) : (
+        ) : error ? <LoadFailed message={error} onRetry={retry} /> : (
           <Empty title="No more games this week" body="Each team's full schedule is on its team page." />
         )
       }

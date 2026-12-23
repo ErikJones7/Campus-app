@@ -22,6 +22,9 @@ export default function NewGroup() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // A message about a field goes away once something changes.
+  useEffect(() => setError(null), [name, code, sport, description]);
+
   // Show existing pages with a similar name, so students join instead of making duplicates.
   useEffect(() => {
     // Match on the most distinctive word, so "Film Club" finds "Film Society".

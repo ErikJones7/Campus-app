@@ -1,9 +1,9 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { VerifiedMark } from '@/components/Pages';
-import { Button, Card, Chip, Confirm, ErrorText, Field, SectionTitle, styles } from '@/components/ui';
+import { Button, Card, Chip, Confirm, ErrorText, Field, RetryBar, SectionTitle, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { myMemberships } from '@/lib/groups';
@@ -27,7 +27,7 @@ const LEVELS: { key: HonorLevel; label: string }[] = [
 // Students add their own awards. A captain, club leader or ambassador can confirm them, which adds the verified mark.
 export default function Honors() {
   const { profile } = useSession();
-  const [list, setList] = useState<Honor[]>([]);
+  const [loaded, setLoaded] = useState<Honor[] | null>(null);
   const [groups, setGroups] = useState<Membership[]>([]);
   const [kind, setKind] = useState<HonorKind>('championship');
   const [title, setTitle] = useState('');
@@ -36,12 +36,22 @@ export default function Honors() {
   const [groupId, setGroupId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [del, setDel] = useState<Honor | null>(null);
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('profile_honors').select('*, group:groups(id, name)').eq('user_id', profile!.id).order('created_at', { ascending: false });
-    setList((data ?? []) as unknown as Honor[]);
-    setGroups((await myMemberships(profile!.id)).filter((m) => m.group!.kind === 'team' || m.group!.kind === 'club'));
+    try {
+      const [{ data, error: e }, pages] = await Promise.all([
+        supabase.from('profile_honors').select('*, group:groups(id, name)').eq('user_id', profile!.id).order('created_at', { ascending: false }),
+        myMemberships(profile!.id),
+      ]);
+      if (e) throw e;
+      setLoaded((data ?? []) as unknown as Honor[]);
+      setGroups(pages.filter((m) => m.group!.kind === 'team' || m.group!.kind === 'club'));
+      setLoadError(null);
+    } catch (e) {
+      setLoadError(friendlyError(e));
+    }
   }, [profile]);
 
   useFocusEffect(
@@ -98,15 +108,18 @@ export default function Honors() {
             </View>
             <Text style={[styles.hint, { marginBottom: space(3) }]}>Pick a team or club so its captain or leader can verify it.</Text>
           </>
-        ) : (
+        ) : loaded === null ? null : (
           <Text style={[styles.hint, { marginBottom: space(3) }]}>Join a team or club to have its captain verify this. Ambassadors can verify any award.</Text>
         )}
         <ErrorText>{error}</ErrorText>
         <Button title="Add to profile" onPress={add} loading={busy} />
       </Card>
 
-      <SectionTitle>{`On your profile (${list.length})`}</SectionTitle>
-      {list.map((h) => (
+      <SectionTitle>{loaded ? `On your profile (${loaded.length})` : 'On your profile'}</SectionTitle>
+      <RetryBar message={loadError} onRetry={load} />
+      {loaded === null && !loadError ? <ActivityIndicator style={{ marginTop: space(4) }} color={colors.primary} /> : null}
+      {loaded?.length === 0 ? <Text style={[styles.muted, { paddingHorizontal: space(4), paddingVertical: space(2) }]}>Nothing yet. Awards you add show up here and on your profile.</Text> : null}
+      {(loaded ?? []).map((h) => (
         <View key={h.id} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.border }}>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(1.5) }}>
@@ -120,7 +133,7 @@ export default function Honors() {
           </Pressable>
         </View>
       ))}
-      <Text style={[styles.muted, { padding: space(4) }]}>Editing an award removes its verified mark until it's confirmed again.</Text>
+      <Text style={[styles.muted, { padding: space(4) }]}>To change an award, remove it and add it again. It will need to be verified again.</Text>
       <Confirm visible={!!del} title="Remove this award?" confirmLabel="Remove" destructive onCancel={() => setDel(null)} onConfirm={remove} />
     </ScrollView>
   );

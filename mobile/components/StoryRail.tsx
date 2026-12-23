@@ -32,18 +32,21 @@ export function StoryRail({
   const { profile } = useSession();
   const [owners, setOwners] = useState<StoryOwner[]>([]);
   const [, setTick] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
       let live = true;
       loadStoryRail(scope, profile?.id)
         .then((o) => live && setOwners(onlyGroups ? o.filter((x) => x.group && onlyGroups.has(x.group.id)) : o))
-        .catch(() => {});
+        .then(() => live && setFailed(false))
+        .catch(() => live && setFailed(true));
       setTick((t) => t + 1); // seen rings
       return () => {
         live = false;
       };
-    }, [scope, profile?.id, onlyGroups]),
+    }, [scope, profile?.id, onlyGroups, tries]),
   );
 
   const mine = owners.find((o) => o.key === `u:${profile?.id}`);
@@ -84,6 +87,13 @@ export function StoryRail({
             <Icon name={icons.plus} size={12} color={colors.primaryText} />
           </Pressable>
         </View>
+      ) : null}
+      {failed ? (
+        <StoryBubble label="Try again" onPress={() => setTries((n) => n + 1)} a11y="Stories couldn't load. Try again">
+          <View style={{ width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name={icons.repost} color={colors.muted} />
+          </View>
+        </StoryBubble>
       ) : null}
       {leading}
       {others.map((o) => (

@@ -1,12 +1,13 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Switch, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Avatar } from '@/components/Avatar';
 import { Text, TextInput } from '@/components/Text';
-import { Button, Confirm, ErrorText, Icon, icons, styles } from '@/components/ui';
+import { Button, Confirm, ErrorText, Icon, icons, styles, Toggle } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { leaveChat, loadChat, loadMembers, muteChat, renameChat } from '@/lib/chat';
 import { friendlyError } from '@/lib/errors';
+import { loadPagePeople, type PagePerson } from '@/lib/groups';
 import { useSession } from '@/lib/session';
 import type { ChatMember } from '@/lib/types';
 
@@ -17,6 +18,7 @@ export default function ChatInfo() {
   const me = profile!.id;
   const [chat, setChat] = useState<Awaited<ReturnType<typeof loadChat>>>(null);
   const [members, setMembers] = useState<ChatMember[]>([]);
+  const [people, setPeople] = useState<PagePerson[] | null>(null);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
@@ -27,6 +29,8 @@ export default function ChatInfo() {
       setChat(c);
       setMembers(m);
       setTitle(c?.title ?? '');
+      // Everyone on a page can open its chat, so list them all, not only those who already have.
+      if (c?.kind === 'page' && c.group_id) setPeople(await loadPagePeople(c.group_id));
     } catch (e) {
       setError(friendlyError(e));
     }
@@ -57,7 +61,7 @@ export default function ChatInfo() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={{ paddingBottom: space(10) }}>
       <Stack.Screen options={{ title: chat?.kind === 'direct' ? 'Chat details' : chat?.kind === 'page' ? 'Page chat' : 'Group details' }} />
-      <ErrorText>{error}</ErrorText>
+      <ErrorText inset>{error}</ErrorText>
       {chat?.kind === 'group' ? (
         <View style={{ padding: space(4) }}>
           <Text style={styles.label}>Group name</Text>
@@ -69,13 +73,13 @@ export default function ChatInfo() {
       ) : null}
 
       <Row label="Mute notifications" icon={icons.bellOff}>
-        <Switch value={!!mine?.muted} onValueChange={toggleMute} accessibilityLabel="Mute notifications" trackColor={{ true: colors.primary }} />
+        <Toggle value={!!mine?.muted} onValueChange={toggleMute} label="Mute notifications" />
       </Row>
 
       <Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: '600', color: colors.muted, paddingHorizontal: space(4), paddingTop: space(5), paddingBottom: space(2) }}>
-        {chat?.kind === 'direct' ? 'In this chat' : `${active.length} ${active.length === 1 ? 'member' : 'members'}`}
+        {chat?.kind === 'direct' ? 'In this chat' : chat?.kind === 'page' ? (people ? `${people.length} ${people.length === 1 ? 'person' : 'people'} can open this chat` : 'Loading…') : `${active.length} ${active.length === 1 ? 'member' : 'members'}`}
       </Text>
-      {members.map((m) => (
+      {(chat?.kind === 'page' ? (people ?? []).map((p) => ({ user_id: p.id, profile: p, role: '', status: 'active' })) : members).map((m) => (
         <Pressable
           key={m.user_id}
           onPress={() => router.push({ pathname: '/user/[id]', params: { id: m.user_id } })}
@@ -87,7 +91,7 @@ export default function ChatInfo() {
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 16, fontWeight: '600', color: colors.text }}>{m.profile?.display_name ?? 'Student'}{m.user_id === me ? ' (you)' : ''}</Text>
             <Text style={{ fontSize: 14, color: colors.muted }}>
-              @{m.profile?.handle}{m.role === 'admin' && chat?.kind === 'group' ? ' · Started the group' : ''}{m.status === 'request' ? ' · Hasn\'t accepted yet' : ''}
+              {m.profile?.handle ? `@${m.profile.handle}` : ''}{m.role === 'admin' && chat?.kind === 'group' ? ' · Started the group' : ''}{m.status === 'request' ? ' · Hasn\'t accepted yet' : ''}
             </Text>
           </View>
         </Pressable>

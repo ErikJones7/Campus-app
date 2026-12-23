@@ -1,10 +1,10 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 import { GroupDirectory } from '@/components/GroupDirectory';
 import { byDay, DayHeader, EventRow, weekRangeLabel } from '@/components/Schedule';
 import { Text } from '@/components/Text';
-import { Empty, ErrorText, Segmented, styles } from '@/components/ui';
+import { Empty, LoadFailed, RetryBar, Segmented, styles } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { loadEvents, schoolWeek } from '@/lib/groups';
@@ -14,7 +14,9 @@ type Seg = 'all' | 'upcoming' | 'mine';
 
 // Clubs: your clubs first, then every club, and this school week's club events (Sunday to Saturday).
 export default function Clubs() {
-  const [seg, setSeg] = useState<Seg>('mine');
+  const { tab } = useLocalSearchParams<{ tab?: Seg }>();
+  const [seg, setSeg] = useState<Seg>(tab ?? 'mine');
+  useEffect(() => { if (tab) setSeg(tab); }, [tab]);
   return (
     <View style={[styles.screen, { paddingTop: space(2) }]}>
       <Segmented<Seg>
@@ -26,7 +28,7 @@ export default function Clubs() {
         value={seg}
         onChange={setSeg}
       />
-      {seg === 'upcoming' ? <UpcomingEvents /> : <GroupDirectory key={seg} kind="club" only={seg} />}
+      {seg === 'upcoming' ? <UpcomingEvents /> : <GroupDirectory key={seg} kind="club" only={seg} onSeeAll={() => setSeg('all')} />}
     </View>
   );
 }
@@ -61,14 +63,14 @@ function UpcomingEvents() {
       renderItem={({ item }) => (item.type === 'day' ? <DayHeader iso={item.iso} /> : <EventRow event={item.item} />)}
       ListHeaderComponent={
         <View>
-          <ErrorText>{error}</ErrorText>
+          {events.length ? <RetryBar message={error} onRetry={load} /> : null}
           <Text style={{ color: colors.muted, fontSize: 14, paddingHorizontal: space(4), paddingTop: space(2) }}>{weekRangeLabel(start, end)}</Text>
         </View>
       }
       ListEmptyComponent={
         loading ? (
           <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} />
-        ) : (
+        ) : error ? <LoadFailed message={error} onRetry={load} /> : (
           <Empty title="No club events left this week" body="Club leaders add meetings, events and matches on their club page." />
         )
       }

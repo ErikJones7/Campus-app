@@ -7,10 +7,14 @@ import { AppState, Platform } from 'react-native';
 
 // ---------- Shapes ----------
 // Every photo is cropped to the shape it is shown in, so what you frame is what people see.
-export type CropShape = 'story' | 'avatar' | 'banner' | 'post';
+export type CropShape = 'story' | 'avatar' | 'pagePhoto' | 'banner' | 'post';
+// Posts can be anything from tall (4:5) to wide (1.91:1).
+export const TALL = 4 / 5;
+export const WIDE = 1.91;
 export const SHAPES: Record<CropShape, { aspect: number; round?: boolean; label: string; maxWidth: number }> = {
   story: { aspect: 9 / 16, label: 'Story', maxWidth: 1080 },
   avatar: { aspect: 1, round: true, label: 'Profile picture', maxWidth: 600 },
+  pagePhoto: { aspect: 1, label: 'Page photo', maxWidth: 600 },
   banner: { aspect: 3, label: 'Banner', maxWidth: 1500 },
   post: { aspect: 4 / 5, label: 'Post', maxWidth: 1350 },
 };
@@ -138,17 +142,19 @@ export function warmUpPicker() {
 // ---------- Cropping ----------
 // The crop screen is a route; this hands it the photo and waits for the result.
 type CropResult = { uri: string; width: number; height: number } | null;
-type CropRequest = { id: number; uri: string; width?: number; height?: number; shape: CropShape; resolve: (r: CropResult) => void };
+// `aspect` fixes the shape, so every photo in a post matches the first one. `title` can say "Photo 2 of 3".
+export type CropOptions = { aspect?: number; title?: string };
+type CropRequest = { id: number; uri: string; width?: number; height?: number; shape: CropShape; opts: CropOptions; resolve: (r: CropResult) => void };
 // Each request keeps its own id: with several photos the next crop opens while the last one is still
 // closing, and a closing screen must only answer for its own photo.
 let current: CropRequest | null = null;
 let nextId = 1;
 
-export function cropPhoto(p: { uri: string; width?: number; height?: number }, shape: CropShape): Promise<CropResult> {
+export function cropPhoto(p: { uri: string; width?: number; height?: number }, shape: CropShape, opts: CropOptions = {}): Promise<CropResult> {
   current?.resolve(null);
   return new Promise((resolve) => {
     const id = nextId++;
-    current = { id, uri: p.uri, width: p.width, height: p.height, shape, resolve };
+    current = { id, uri: p.uri, width: p.width, height: p.height, shape, opts, resolve };
     router.push({ pathname: '/crop', params: { n: String(id) } });
   });
 }

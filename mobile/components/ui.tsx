@@ -115,7 +115,7 @@ export function Field({ label, hint, ...props }: TextInputProps & { label?: stri
   return (
     <View style={{ marginBottom: space(4) }}>
       {label ? <Text style={styles.label}>{label}</Text> : null}
-      <TextInput placeholderTextColor={colors.muted} accessibilityLabel={props.accessibilityLabel ?? label} accessibilityHint={props.accessibilityHint ?? hint} {...props} style={[styles.input, props.multiline && { minHeight: 96, textAlignVertical: 'top' }, props.style]} />
+      <TextInput placeholderTextColor={colors.muted} accessibilityLabel={props.accessibilityLabel ?? label} accessibilityHint={props.accessibilityHint ?? hint} {...props} style={[styles.input, props.multiline && { minHeight: 96, textAlignVertical: 'top' }, props.editable === false && { backgroundColor: colors.surface, borderColor: colors.surface, color: colors.muted }, props.style]} />
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
     </View>
   );
@@ -157,9 +157,10 @@ export function ComposeButton({ onPress, label = 'Write a post' }: { onPress: ()
   );
 }
 
-export function ErrorText({ children }: { children?: string | null }) {
+// inset adds the usual side margin, for screens whose lists run edge to edge.
+export function ErrorText({ children, inset }: { children?: string | null; inset?: boolean }) {
   if (!children) return null;
-  return <Text style={styles.error}>{children}</Text>;
+  return <Text accessibilityLiveRegion="polite" style={[styles.error, inset && { marginHorizontal: space(4), marginTop: space(3) }]}>{children}</Text>;
 }
 
 // A calm confirmation: "Group chat is on." Problems use ErrorText instead.

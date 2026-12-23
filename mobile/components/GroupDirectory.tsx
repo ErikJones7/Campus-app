@@ -8,12 +8,12 @@ import { KIND_LABEL, listGroups, myFollows, myMemberships } from '@/lib/groups';
 import { useSession } from '@/lib/session';
 import type { Group, GroupKind } from '@/lib/types';
 import { Divider, GroupRow } from './Pages';
-import { Button, Empty, ErrorText, Icon, icons, SectionTitle } from './ui';
+import { Button, Empty, Icon, icons, LoadFailed, RetryBar, SectionTitle } from './ui';
 
-// The directory behind the Clubs, Classes and Teams lists.
+// The directory behind the Clubs, Courses and Teams lists.
 //   only="all":  every page of that kind at your school
 //   only="mine": pages you belong to, plus teams and clubs you follow
-export function GroupDirectory({ kind, header, only = 'all' }: { kind: Exclude<GroupKind, 'year'>; header?: ReactElement; only?: 'all' | 'mine' }) {
+export function GroupDirectory({ kind, header, only = 'all', onSeeAll }: { kind: Exclude<GroupKind, 'year'>; header?: ReactElement; only?: 'all' | 'mine'; onSeeAll?: () => void }) {
   const { profile } = useSession();
   const [all, setAll] = useState<Group[]>([]);
   const [mine, setMine] = useState<Set<string>>(new Set());
@@ -84,7 +84,7 @@ export function GroupDirectory({ kind, header, only = 'all' }: { kind: Exclude<G
                 leading.has(item.group.id)
                   ? `You run this page · ${item.group.member_count} member${item.group.member_count === 1 ? '' : 's'}`
                   : only === 'all' && mine.has(item.group.id)
-                    ? kind === 'team' ? 'Your team' : kind === 'club' ? 'Your club' : 'Your class'
+                    ? kind === 'team' ? 'Your team' : kind === 'club' ? 'Your club' : 'Your course'
                     : only === 'all' && following.has(item.group.id)
                       ? 'Following'
                       : undefined
@@ -112,18 +112,21 @@ export function GroupDirectory({ kind, header, only = 'all' }: { kind: Exclude<G
               clearButtonMode="while-editing"
             />
           </View>
-          <ErrorText>{error}</ErrorText>
+          {all.length ? <RetryBar message={error} onRetry={load} /> : null}
         </View>
       }
       ListEmptyComponent={loading ? <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} /> : undefined}
       ListFooterComponent={
-        loading ? undefined : (
+        loading ? undefined : error && !all.length ? (
+          <LoadFailed message={error} onRetry={load} />
+        ) : (
           <View style={{ padding: space(4) }}>
             {count === 0 ? (
               only === 'mine' && !search ? (
                 <Empty
-                  title={kind === 'class' ? 'No classes yet' : `No ${label.many.toLowerCase()} yet`}
-                  body={kind === 'class' ? 'Open All classes and join the ones you take.' : `Open All ${label.many.toLowerCase()} to join or follow one.`}
+                  title={kind === 'class' ? 'No courses yet' : `No ${label.many.toLowerCase()} yet`}
+                  body={kind === 'class' ? 'Open All courses and join the ones you take.' : `Open All ${label.many.toLowerCase()} to join or follow one.`}
+                  action={onSeeAll ? { label: `See all ${label.many.toLowerCase()}`, onPress: onSeeAll } : undefined}
                 />
               ) : (
                 <Empty title={`No ${label.many.toLowerCase()} found`} body={search ? `Can't find "${search}"? Create it below.` : undefined} />
