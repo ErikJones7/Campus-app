@@ -57,6 +57,11 @@ export type Post = {
   group_id: string | null;
   kind: PostKind;
   repost_count: number;
+  edited_at?: string | null;
+  event_id?: string | null;
+  game_id?: string | null;
+  event?: Pick<CampusEvent, 'id' | 'title' | 'starts_at' | 'location' | 'canceled'> | null;
+  game?: (Pick<Game, 'id' | 'team_id' | 'opponent' | 'starts_at' | 'location' | 'home_away' | 'status' | 'our_score' | 'their_score' | 'updated_at'> & { team?: Pick<Group, 'id' | 'name'> | null }) | null;
   author?: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'role' | 'class_year' | 'handle'> | null;
   group?: Pick<Group, 'id' | 'name' | 'kind' | 'avatar_path' | 'verified'> | null;
   // Set when the post shows up in a timeline because someone reposted it.
@@ -117,6 +122,7 @@ export type Group = {
   posting: 'members' | 'leaders';
   member_count: number;
   follower_count: number;
+  pinned_post_id?: string | null;
   hidden: boolean;
   merged_into: string | null;
   created_by: string | null;

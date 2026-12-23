@@ -93,6 +93,21 @@ export async function deleteStory(story: Story) {
   if (story.poster_path) await supabase.storage.from('post-images').remove([story.poster_path]);
 }
 
+// Tells the poster you saw their story, and likes or unlikes it when `liked` is given.
+export const viewStory = (id: string, liked?: boolean) => supabase.rpc('view_story', { p_story: id, p_liked: liked ?? null });
+
+export async function likedStory(id: string) {
+  const { data } = await supabase.from('story_views').select('liked').eq('story_id', id).maybeSingle();
+  return !!data?.liked;
+}
+
+export type StoryViewerRow = { user_id: string; display_name: string; handle: string | null; avatar_path: string | null; liked: boolean; viewed_at: string };
+export async function storyViewers(id: string) {
+  const { data, error } = await supabase.rpc('story_viewers', { p_story: id });
+  if (error) throw error;
+  return (data ?? []) as StoryViewerRow[];
+}
+
 // Stories the person has already opened, so their bubble ring can go quiet. Kept in memory for the session.
 const seen = new Set<string>();
 export const markSeen = (id: string) => seen.add(id);

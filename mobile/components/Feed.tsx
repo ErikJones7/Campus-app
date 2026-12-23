@@ -3,14 +3,14 @@ import { useCallback, useState, type ReactElement } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl } from 'react-native';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
-import { loadPosts, type FeedScope } from '@/lib/feed';
+import { loadPost, loadPosts, type FeedScope } from '@/lib/feed';
 import { useSession } from '@/lib/session';
 import type { Post } from '@/lib/types';
 import { PostCard } from './PostCard';
-import { Empty, ErrorText } from './ui';
+import { Empty, LoadFailed, RetryBar } from './ui';
 
-export function Feed({ authorId, groupId, timeline, mediaOnly, canManage, showGroup, header, emptyTitle, emptyBody, reloadKey }: FeedScope & {
-  canManage?: boolean; showGroup?: boolean; header?: ReactElement; emptyTitle: string; emptyBody?: string; reloadKey?: unknown;
+export function Feed({ authorId, groupId, timeline, mediaOnly, canManage, showGroup, header, emptyTitle, emptyBody, emptyAction, reloadKey, pinnedId, onPageChanged }: FeedScope & {
+  emptyAction?: { label: string; onPress: () => void }; pinnedId?: string | null; onPageChanged?: () => void; canManage?: boolean; showGroup?: boolean; header?: ReactElement; emptyTitle: string; emptyBody?: string; reloadKey?: unknown;
 }) {
   const [posts, setPosts] = useState<Post[]>([]);
   const [liked, setLiked] = useState<Set<string>>(new Set());
@@ -28,7 +28,13 @@ export function Feed({ authorId, groupId, timeline, mediaOnly, canManage, showGr
   const refresh = useCallback(async () => {
     try {
       // If the first request after launch stalls, try once more instead of spinning forever.
-      const r = await withRetry(() => loadPosts({ authorId, groupId, timeline, mediaOnly }));
+      const [r, pin] = await withRetry(() => Promise.all([loadPosts({ authorId, groupId, timeline, mediaOnly }), pinnedId ? loadPost(pinnedId) : null]));
+      if (pin) {
+        // The page's pinned post stays on top.
+        r.posts = [pin.post, ...r.posts.filter((p) => p.id !== pin.post.id)];
+        pin.liked.forEach((id) => r.liked.add(id));
+        pin.reposted.forEach((id) => r.reposted.add(id));
+      }
       setPosts(r.posts);
       setLiked(r.liked);
       setReposted(r.reposted);
@@ -43,7 +49,7 @@ export function Feed({ authorId, groupId, timeline, mediaOnly, canManage, showGr
       setRefreshing(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authorId, groupId, timeline, mediaOnly, reloadKey, userId]);
+  }, [authorId, groupId, timeline, mediaOnly, reloadKey, userId, pinnedId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -53,7 +59,12 @@ export function Feed({ authorId, groupId, timeline, mediaOnly, canManage, showGr
 
   async function loadMore() {
     if (!more || !cursor) return;
-    const r = await loadPosts({ authorId, groupId, timeline, mediaOnly, before: cursor });
+    let r;
+    try {
+      r = await loadPosts({ authorId, groupId, timeline, mediaOnly, before: cursor });
+    } catch (e) {
+      return setError(friendlyError(e));
+    }
     setPosts((p) => [...p, ...r.posts.filter((n) => !p.some((o) => o.id === n.id))]);
     setLiked((s) => new Set([...s, ...r.liked]));
     setReposted((s) => new Set([...s, ...r.reposted]));
@@ -66,15 +77,15 @@ export function Feed({ authorId, groupId, timeline, mediaOnly, canManage, showGr
       data={posts}
       keyExtractor={(p) => `${p.id}-${version}`}
       renderItem={({ item }) => (
-        <PostCard post={item} liked={liked.has(item.id)} reposted={reposted.has(item.id)} onChanged={refresh} canManage={canManage} showGroup={showGroup} />
+        <PostCard post={item} liked={liked.has(item.id)} reposted={reposted.has(item.id)} onChanged={refresh} onPageChanged={onPageChanged} pinned={!!pinnedId && item.id === pinnedId} canManage={canManage} showGroup={showGroup} />
       )}
       ListHeaderComponent={
         <>
           {header}
-          <ErrorText>{error}</ErrorText>
+          {posts.length ? <RetryBar message={error} onRetry={refresh} /> : null}
         </>
       }
-      ListEmptyComponent={loading ? <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} /> : <Empty title={emptyTitle} body={emptyBody} />}
+      ListEmptyComponent={loading ? <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} /> : error ? <LoadFailed message={error} onRetry={() => { setLoading(true); refresh(); }} /> : <Empty title={emptyTitle} body={emptyBody} action={emptyAction} />}
       contentContainerStyle={{ paddingBottom: space(28) }}
       refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.muted} onRefresh={() => { setRefreshing(true); refresh(); }} />}
       onEndReached={loadMore}

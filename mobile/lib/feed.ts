@@ -2,10 +2,19 @@ import { supabase } from './supabase';
 import type { Post } from './types';
 
 export const POST_SELECT =
-  '*, author:profiles!posts_author_id_fkey(id, display_name, avatar_path, role, class_year, handle), group:groups!posts_group_id_fkey(id, name, kind, avatar_path, verified)';
+  '*, author:profiles!posts_author_id_fkey(id, display_name, avatar_path, role, class_year, handle), group:groups!posts_group_id_fkey(id, name, kind, avatar_path, verified), event:events!posts_event_id_fkey(id, title, starts_at, location, canceled), game:games!posts_game_id_fkey(id, team_id, opponent, starts_at, location, home_away, status, our_score, their_score, updated_at, team:groups!games_team_id_fkey(id, name))';
 
 export type Timeline = 'campus' | 'friends' | 'following';
 export type FeedScope = { authorId?: string; groupId?: string; timeline?: Timeline; mediaOnly?: boolean };
+// One post by id, or null if it's gone or not visible to you.
+export async function loadPost(id: string) {
+  const { data, error } = await supabase.from('posts').select(POST_SELECT).eq('id', id).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const post = data as unknown as Post;
+  return { post, ...(await myReactions([id])) };
+}
+
 export type FeedPage = { posts: Post[]; liked: Set<string>; reposted: Set<string>; cursor: string | null; more: boolean };
 
 const PAGE = 20;

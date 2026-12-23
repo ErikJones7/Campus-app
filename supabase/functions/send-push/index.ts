@@ -29,6 +29,10 @@ function inQuietHours(s: Row | null) {
   return a <= b ? now >= a && now < b : now >= a || now < b;
 }
 
+async function groupName(n: Row): Promise<string> {
+  return (await db.from('groups').select('name').eq('id', n.group_id).single()).data?.name ?? 'Your page';
+}
+
 async function compose(n: Row): Promise<{ title: string; body: string; url: string } | null> {
   const actor = n.actor_id ? (await db.from('profiles').select('display_name').eq('id', n.actor_id).single()).data?.display_name ?? 'Someone' : 'Someone';
   const others = n.count > 1 ? ` and ${n.count - 1} other${n.count - 1 === 1 ? '' : 's'}` : '';
@@ -58,7 +62,33 @@ async function compose(n: Row): Promise<{ title: string; body: string; url: stri
       if (!g) return null;
       const team = (g as any).team?.name ?? 'Our team';
       const score = `${g.our_score ?? 0}-${g.their_score ?? 0}`;
-      return { title: team, body: g.status === 'final' ? `Final: ${score} vs ${g.opponent}` : `Live: ${score} vs ${g.opponent}`, url: `/group/${n.group_id}` };
+      return { title: team, body: g.status === 'final' ? `Final: ${score} vs ${g.opponent}` : `Live: ${score} vs ${g.opponent}`, url: `/group/${n.group_id}?tab=schedule` };
+    }
+    case 'event_canceled': {
+      const { data: e } = await db.from('events').select('title').eq('id', n.event_id).single();
+      return e ? { title: e.title, body: 'This event is canceled', url: `/event/${n.event_id}` } : null;
+    }
+    case 'mod_report': return { title: 'Moderation', body: n.count > 1 ? `${n.count} new reports to review` : 'New report to review', url: '/moderation' };
+    case 'mod_request': {
+      const name = await groupName(n);
+      return n.detail === 'leader'
+        ? { title: name, body: 'Someone is asking to lead this page', url: '/moderation?tab=leaders' }
+        : { title: name, body: 'New page to verify', url: '/moderation?tab=pages' };
+    }
+    case 'content_hidden': return { title: 'A moderator took something down', body: 'Something you shared broke the Community Guidelines', url: '/notifications' };
+    case 'report_result': return { title: 'Thanks for your report', body: n.detail === 'actioned' ? 'A moderator took it down' : "A moderator looked and it doesn't break the rules", url: '/notifications' };
+    case 'leader_request': {
+      const body = n.detail === 'approved' ? 'You now run this page' : n.detail === 'handed_over' ? `${actor} handed this page to you` : "Your request to lead this page wasn't approved";
+      return { title: await groupName(n), body, url: `/group/${n.group_id}` };
+    }
+    case 'join_request': {
+      if (n.detail === 'asked') return { title: await groupName(n), body: `${actor}${others} asked to join`, url: `/group/${n.group_id}?tab=members` };
+      return { title: await groupName(n), body: n.detail === 'approved' ? "You're on the roster" : "Your request to join wasn't approved", url: `/group/${n.group_id}` };
+    }
+    case 'game_check': {
+      const { data: g } = await db.from('games').select('opponent, status').eq('id', n.game_id).single();
+      if (!g || g.status !== 'live') return null;
+      return { title: 'Is this game over?', body: `${await groupName(n)} vs ${g.opponent} is still marked live`, url: `/game/edit?team=${n.group_id}&id=${n.game_id}` };
     }
   }
   return null;

@@ -36,7 +36,17 @@ export const STORY_FONTS: { key: StoryFont; label: string; family: string }[] = 
   { key: 'script', label: 'Script', family: 'Pacifico_400Regular' },
   { key: 'mono', label: 'Type', family: 'SpaceMono_700Bold' },
 ];
-export const STORY_COLORS = ['#FFFFFF', '#0B0F0D', '#F2994A', '#1F4D3A', '#8CCFAA', '#F2C14E', '#E5484D', '#5B8DEF', '#C084FC', '#FCE3CC'];
+export const STORY_COLORS: { value: string; name: string }[] = [
+  { value: '#FFFFFF', name: 'White' }, { value: '#0B0F0D', name: 'Black' }, { value: '#F2994A', name: 'Orange' }, { value: '#1F4D3A', name: 'Dark green' },
+  { value: '#8CCFAA', name: 'Mint' }, { value: '#F2C14E', name: 'Yellow' }, { value: '#E5484D', name: 'Red' }, { value: '#5B8DEF', name: 'Blue' },
+  { value: '#C084FC', name: 'Purple' }, { value: '#FCE3CC', name: 'Peach' },
+];
+
+// Text wraps at a width tied to its size, so the lines break in the same place while typing,
+// on the canvas, after resizing, and once posted. At the starting size it fills 90% of the story.
+export const BASE_SIZE = 0.08;
+export const wrapWidth = (fontSize: number) => (fontSize * 0.9) / BASE_SIZE;
+export const pillPadding = (fontSize: number) => fontSize * 0.4;
 
 export function useStoryFonts() {
   const [loaded, error] = useFonts({ BebasNeue_400Regular, Caveat_700Bold, DMSerifDisplay_400Regular, Pacifico_400Regular, SpaceMono_700Bold });
@@ -56,16 +66,17 @@ export function pillInk(color: string) {
 }
 
 export function OverlayText({ o, width, height }: { o: Overlay; width: number; height: number }) {
-  const fontSize = Math.max(12, o.size * width);
+  const fontSize = o.size * width;
   return (
     <View
       pointerEvents="none"
       style={{
         position: 'absolute',
-        left: o.x * width,
+        left: o.x * width - wrapWidth(fontSize) / 2,
         top: o.y * height,
-        transform: [{ translateX: '-50%' }, { translateY: '-50%' }, { rotate: `${o.rotation}rad` }],
-        maxWidth: width * 0.9,
+        width: wrapWidth(fontSize),
+        alignItems: 'center',
+        transform: [{ translateY: '-50%' }, { rotate: `${o.rotation}rad` }],
       }}
     >
       <OverlayLabel o={o} fontSize={fontSize} />
@@ -75,7 +86,7 @@ export function OverlayText({ o, width, height }: { o: Overlay; width: number; h
 
 export function OverlayLabel({ o, fontSize }: { o: Overlay; fontSize: number }) {
   return (
-    <View style={o.bg ? { backgroundColor: o.color, borderRadius: fontSize * 0.35, paddingHorizontal: fontSize * 0.4, paddingVertical: fontSize * 0.15 } : undefined}>
+    <View style={o.bg ? { backgroundColor: o.color, borderRadius: fontSize * 0.35, paddingHorizontal: pillPadding(fontSize), paddingVertical: fontSize * 0.15 } : undefined}>
       <Text
         style={{
           color: o.bg ? pillInk(o.color) : o.color,

@@ -1,20 +1,20 @@
 import { CameraView, useCameraPermissions, useMicrophonePermissions, type CameraMode, type CameraType } from 'expo-camera';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, TextInput as RNTextInput, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture, usePinchGesture, useRotationGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/Avatar';
 import { GroupAvatar } from '@/components/Pages';
-import { fontFamily, OverlayLabel, pillInk, STORY_COLORS, STORY_FONTS, StoryCanvas, useStoryFonts, type Overlay } from '@/components/StoryCanvas';
-import { categoryForKind, TEMPLATE_CATEGORIES, TemplateArt, templateInk, TEMPLATES, type TemplateCategory } from '@/components/StoryTemplates';
+import { BASE_SIZE, fontFamily, OverlayLabel, pillInk, pillPadding, STORY_COLORS, STORY_FONTS, StoryCanvas, useStoryFonts, wrapWidth, type Overlay } from '@/components/StoryCanvas';
+import { categoryForKind, plainTemplate, TEMPLATE_CATEGORIES, TemplateArt, templateInk, TEMPLATES, templateTexts, type TemplateCategory } from '@/components/StoryTemplates';
 import { Text } from '@/components/Text';
-import { Icon, icons } from '@/components/ui';
+import { Confirm, Icon, icons, useDiscardGuard } from '@/components/ui';
 import { fonts } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
-import { isStoryManager, myMemberships } from '@/lib/groups';
+import { myMemberships, runsPage } from '@/lib/groups';
 import { centerCrop, cropPhoto, MAX_VIDEO, pickFromLibrary, useLatestPhoto, videoPoster } from '@/lib/media';
 import { useSession } from '@/lib/session';
 import { postStory, type StoryMedia } from '@/lib/stories';
@@ -45,18 +45,25 @@ export default function NewStory() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  // The pages this student runs. If they can't load, the last step says so instead of leaving them out.
+  const [pagesFailed, setPagesFailed] = useState(false);
+  const loadPages = useCallback(() => {
     if (!profile) return;
+    setPagesFailed(false);
     myMemberships(profile.id)
-      .then((m) => setPages(m.filter((x) => isStoryManager(x) && x.group && x.group.kind !== 'class')))
-      .catch(() => {});
+      .then((m) => setPages(m.filter((x) => runsPage(x) && x.group && x.group.kind !== 'class')))
+      .catch(() => setPagesFailed(true));
   }, [profile]);
+  useEffect(() => { loadPages(); }, [loadPages]);
+  const guard = useDiscardGuard(!!media, 'Your story will be lost.');
 
   const page = pages.find((p) => p.group_id === asGroup)?.group ?? null;
   const posterName = page?.name ?? profile?.display_name ?? '';
   // The canvas: as large a 9:16 story as fits between the top and bottom bars.
-  const cw = Math.min(sw, ((sh - insets.top - insets.bottom - 90) * 9) / 16);
+  const fit = (bars: number) => Math.min(sw, ((sh - insets.top - insets.bottom - bars) * 9) / 16);
+  const cw = fit(140);
   const ch = (cw * 16) / 9;
+  const camera = fit(214); // the camera step has taller bars
 
   function close() {
     if (router.canGoBack()) router.back();
@@ -65,6 +72,11 @@ export default function NewStory() {
 
   async function choose(m: Media) {
     setError(null);
+    if (m?.kind === 'template') {
+      // The template's words become ordinary text, so they can be changed, moved or removed.
+      setOverlays(templateTexts(m.template, posterName).map((t, i) => ({ id: `t${i}-${Math.random().toString(36).slice(2, 7)}`, bg: false, x: 0.5, rotation: 0, ...t })));
+      m = { ...m, template: plainTemplate(m.template) };
+    }
     setMedia(m);
     setStep('edit');
   }
@@ -94,7 +106,7 @@ export default function NewStory() {
     setError(null);
     try {
       await postStory({ schoolId: school.id, userId: profile.id, media, overlays, audience, groupId: asGroup });
-      close();
+      guard.leave(close);
     } catch (e) {
       setError(friendlyError(e));
       setBusy(false);
@@ -106,8 +118,9 @@ export default function NewStory() {
       <StatusBar barStyle="light-content" />
       {step === 'capture' ? (
         <CaptureStep
-          width={cw}
-          height={ch}
+          width={camera}
+          height={(camera * 16) / 9}
+          forName={page?.name}
           onClose={close}
           onLibrary={fromLibrary}
           onTemplates={() => setTemplatesOpen(true)}
@@ -167,11 +180,14 @@ export default function NewStory() {
         setAudience={setAudience}
         busy={busy}
         error={error}
+        pagesFailed={pagesFailed}
+        onRetryPages={loadPages}
         profileName={profile?.display_name ?? 'You'}
         profileAvatar={profile?.avatar_path ?? null}
         onBack={() => setStep('edit')}
         onShare={share}
       />
+      {guard.dialog}
     </View>
   );
 }
@@ -190,6 +206,7 @@ async function fileSize(uri: string) {
 function CaptureStep({
   width,
   height,
+  forName,
   onClose,
   onLibrary,
   onTemplates,
@@ -199,6 +216,7 @@ function CaptureStep({
 }: {
   width: number;
   height: number;
+  forName?: string;
   onClose: () => void;
   onLibrary: () => void;
   onTemplates: () => void;
@@ -256,9 +274,10 @@ function CaptureStep({
         <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={icons.close} color={INK} />
         </Pressable>
-        <Text accessibilityRole="header" style={{ color: INK, fontFamily: fonts.text[600], fontSize: 16 }}>
-          New story
-        </Text>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text accessibilityRole="header" style={{ color: INK, fontFamily: fonts.text[600], fontSize: 16 }}>New story</Text>
+          {forName ? <Text numberOfLines={1} style={{ color: '#bbb', fontSize: 13 }}>for {forName}</Text> : null}
+        </View>
         <View style={{ width: 44 }} />
       </View>
 
@@ -355,19 +374,26 @@ function EditStep({
 }) {
   const [editing, setEditing] = useState<Overlay | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [startOver, setStartOver] = useState(false);
 
   function addText() {
     const onTemplate = media.kind === 'template';
+    // Start new text in the first spot that has none yet.
+    const free = [0.4, 0.22, 0.72, 0.86, 0.12, 0.58].find((y) => !overlays.some((o) => Math.abs(o.y - y) < 0.1)) ?? 0.4;
     setEditing({
       id: Math.random().toString(36).slice(2), text: '', font: 'grotesk',
       color: onTemplate ? templateInk(media.template) : '#FFFFFF', bg: false,
-      x: 0.5, y: onTemplate ? 0.22 : 0.4, size: 0.08, rotation: 0,
+      x: 0.5, y: free, size: BASE_SIZE, rotation: 0,
     });
   }
   function saveEditing() {
     if (!editing) return;
     const rest = overlays.filter((o) => o.id !== editing.id);
-    setOverlays(editing.text.trim() ? [...rest, editing] : rest);
+    // Very long text shrinks so all of it stays on the story. The lines still break in the same place.
+    const most = Math.min(0.3, 1.5 / (textLines(editing.text) * 1.2));
+    const done = { ...editing, size: Math.min(editing.size, most), y: Math.min(0.92, Math.max(0.08, editing.y)) };
+    if (textLines(done.text) > 5) done.y = Math.min(0.55, Math.max(0.48, done.y));
+    setOverlays(editing.text.trim() ? [...rest, done] : rest);
     setSelectedId(editing.text.trim() ? editing.id : null);
     setEditing(null);
   }
@@ -378,7 +404,7 @@ function EditStep({
   return (
     <View style={{ flex: 1 }}>
       <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Start over" onPress={onBack} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Start over" onPress={() => (overlays.length ? setStartOver(true) : onBack())} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={icons.close} color={INK} />
         </Pressable>
       </View>
@@ -427,6 +453,7 @@ function EditStep({
         </Pressable>
       </View>
 
+      <Confirm visible={startOver} title="Start over?" body="This picture and its text will be lost." confirmLabel="Start over" cancelLabel="Keep editing" destructive onCancel={() => setStartOver(false)} onConfirm={() => { setStartOver(false); onBack(); }} />
       <TextEditor
         value={editing}
         onChange={setEditing}
@@ -438,6 +465,11 @@ function EditStep({
       />
     </View>
   );
+}
+
+// About how many lines this text takes at its wrap width (roughly 19 characters a line).
+function textLines(t: string) {
+  return t.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 19)), 0);
 }
 
 // One text on the story. Tap it to select it: a box appears, then drag it, or use two fingers
@@ -528,24 +560,26 @@ function EditableText({ o, width, height, selected, onChange, onSelect, onEdit, 
   const textGesture = useSimultaneousGestures(pan, tapText);
   const layerGesture = useSimultaneousGestures(pan, pinch, rotate, tapLayer);
 
+  // The same wrap width as the posted story, plus room for the selection box.
+  const wrap = wrapWidth(o.size * width) + 2 * 9.5;
   const style = useAnimatedStyle(() => ({
     position: 'absolute',
-    left: x.value,
+    left: x.value - wrap / 2,
     top: y.value,
-    transform: [{ translateX: '-50%' }, { translateY: '-50%' }, { rotate: `${rot.value}rad` }],
+    transform: [{ translateY: '-50%' }, { rotate: `${rot.value}rad` }],
   }));
   const textScale = useAnimatedStyle(() => ({ transform: [{ scale: size.value / o.size }] }));
   // The box stays a thin line however big the text gets.
   const boxStyle = useAnimatedStyle(() => ({ borderWidth: 1.5 / (size.value / o.size) }));
 
   const label = (
-    <Animated.View style={[style, { maxWidth: width * 0.9 }]} pointerEvents={selected ? 'none' : 'auto'} accessible accessibilityRole="button" accessibilityLabel={`Text: ${o.text}. ${selected ? 'Selected.' : 'Tap to select.'}`}>
+    <Animated.View style={[style, { width: wrap, alignItems: 'center' }]} pointerEvents={selected ? 'none' : 'auto'} accessible accessibilityRole="button" accessibilityLabel={`Text: ${o.text}. ${selected ? 'Selected.' : 'Tap to select.'}`}>
       <Animated.View style={textScale}>
         <Animated.View
           onLayout={(e) => (box.value = { w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
           style={[{ padding: 8, borderRadius: 8, borderStyle: 'dashed', borderColor: selected ? 'rgba(255,255,255,0.95)' : 'transparent' }, selected ? boxStyle : { borderWidth: 1.5 }]}
         >
-          <OverlayLabel o={o} fontSize={Math.max(12, o.size * width)} />
+          <OverlayLabel o={o} fontSize={o.size * width} />
         </Animated.View>
       </Animated.View>
     </Animated.View>
@@ -564,8 +598,12 @@ function EditableText({ o, width, height, selected, onChange, onSelect, onEdit, 
 
 function TextEditor({ value, onChange, onDone, onDelete }: { value: Overlay | null; onChange: (o: Overlay) => void; onDone: () => void; onDelete: () => void }) {
   const insets = useSafeAreaInsets();
+  const { width: sw } = useWindowDimensions();
   if (!value) return null;
   const set = (p: Partial<Overlay>) => onChange({ ...value, ...p });
+  // Typed at the width it will have on the story, so the lines break in the same places.
+  const wrap = Math.min(338, sw - 40);
+  const fontSize = wrap / wrapWidth(1);
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onDone}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.85)' }}>
@@ -581,12 +619,13 @@ function TextEditor({ value, onChange, onDone, onDelete }: { value: Overlay | nu
           </Pressable>
         </View>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 }}>
-          <View style={value.bg ? { backgroundColor: value.color, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 6 } : undefined}>
+          <View style={value.bg ? { backgroundColor: value.color, borderRadius: fontSize * 0.35, paddingHorizontal: pillPadding(fontSize), paddingVertical: fontSize * 0.15 } : undefined}>
             <RNTextInput
               value={value.text}
               onChangeText={(t) => set({ text: t })}
               autoFocus
               multiline
+              rows={Platform.OS === 'web' ? textLines(value.text) + 1 : undefined}
               maxLength={200}
               placeholder="Type something"
               placeholderTextColor="rgba(255,255,255,0.6)"
@@ -594,10 +633,11 @@ function TextEditor({ value, onChange, onDone, onDelete }: { value: Overlay | nu
               style={{
                 color: value.bg ? pillInk(value.color) : value.color,
                 fontFamily: fontFamily(value.font),
-                fontSize: 30,
+                fontSize,
+                lineHeight: fontSize * 1.2,
                 textAlign: 'center',
-                minWidth: 120,
-                maxWidth: 340,
+                width: value.bg ? wrap - 2 * pillPadding(fontSize) : wrap,
+                padding: 0,
                 outlineWidth: 0,
                 outlineStyle: 'none',
                 // Dark text gets a soft light glow so it stays readable over the dimmed editor.
@@ -605,6 +645,7 @@ function TextEditor({ value, onChange, onDone, onDelete }: { value: Overlay | nu
               } as object}
             />
           </View>
+          {value.text.length > 150 ? <Text accessibilityLiveRegion="polite" style={{ color: value.text.length >= 200 ? '#FFB4A8' : '#ccc', marginTop: 10, fontSize: 14 }}>{value.text.length >= 200 ? 'That’s the limit: 200 characters' : `${200 - value.text.length} left`}</Text> : null}
         </View>
         <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingBottom: 10, alignItems: 'center' }} keyboardShouldPersistTaps="always">
           {STORY_FONTS.map((f) => (
@@ -621,11 +662,11 @@ function TextEditor({ value, onChange, onDone, onDelete }: { value: Overlay | nu
           ))}
         </ScrollView>
         <ScrollView horizontal style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingBottom: insets.bottom + 12, alignItems: 'center' }} keyboardShouldPersistTaps="always">
-          {STORY_COLORS.map((c) => (
+          {STORY_COLORS.map(({ value: c, name }) => (
             <Pressable
               key={c}
               accessibilityRole="button"
-              accessibilityLabel={`Color ${c}`}
+              accessibilityLabel={name}
               accessibilityState={{ selected: value.color === c }}
               onPress={() => set({ color: c })}
               style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c, borderWidth: value.color === c ? 3 : 2, borderColor: value.color === c ? '#F2994A' : INK }}
@@ -687,6 +728,8 @@ function ShareSheet({
   setAudience,
   busy,
   error,
+  pagesFailed,
+  onRetryPages,
   profileName,
   profileAvatar,
   onBack,
@@ -700,6 +743,8 @@ function ShareSheet({
   setAudience: (a: StoryAudience) => void;
   busy: boolean;
   error: string | null;
+  pagesFailed: boolean;
+  onRetryPages: () => void;
   profileName: string;
   profileAvatar: string | null;
   onBack: () => void;
@@ -718,9 +763,14 @@ function ShareSheet({
     borderColor: selected ? '#F2994A' : 'transparent',
   });
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onBack}>
-      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} onPress={onBack} accessibilityLabel="Back to editing" />
-      <View style={{ backgroundColor: '#141A17', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: insets.bottom + 20, gap: 10 }}>
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={() => { if (!busy) onBack(); }}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' }} disabled={busy} onPress={onBack} accessibilityLabel="Back to editing" />
+      <View style={{ backgroundColor: '#141A17', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: insets.bottom + 20, gap: 10 }} pointerEvents={busy ? 'none' : 'auto'}>
+        {pagesFailed ? (
+          <Pressable accessibilityRole="button" onPress={onRetryPages} style={{ minHeight: 44, justifyContent: 'center' }}>
+            <Text style={{ color: '#FFB4A8' }}>Couldn’t load the pages you run. Tap to try again.</Text>
+          </Pressable>
+        ) : null}
         {pages.length ? (
           <>
             <Text style={{ color: '#aaa', fontSize: 13 }}>Post as</Text>
@@ -733,7 +783,7 @@ function ShareSheet({
                 <GroupAvatar group={p.group!} size={32} round />
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: INK, fontFamily: fonts.text[600], fontSize: 15 }}>{p.group!.name}</Text>
-                  <Text style={{ color: '#aaa', fontSize: 12 }}>Official story · shows on Campus</Text>
+                  <Text style={{ color: '#aaa', fontSize: 12 }}>{p.group!.kind === 'year' ? 'Official story · only your class year sees it' : 'Official story · everyone at your school'}</Text>
                 </View>
               </Pressable>
             ))}
@@ -760,7 +810,7 @@ function ShareSheet({
         ) : null}
         {error ? <Text style={{ color: '#FFB4A8' }}>{error}</Text> : null}
         <Pressable accessibilityRole="button" onPress={onShare} disabled={busy} style={{ minHeight: 52, borderRadius: 26, backgroundColor: '#F2994A', alignItems: 'center', justifyContent: 'center', marginTop: 6 }}>
-          {busy ? <ActivityIndicator color="#1A1208" /> : <Text style={{ color: '#1A1208', fontFamily: fonts.text[700], fontSize: 16 }}>Share story</Text>}
+          {busy ? <View style={{ flexDirection: 'row', gap: 10 }}><ActivityIndicator color="#1A1208" /><Text accessibilityLiveRegion="polite" style={{ color: '#1A1208', fontFamily: fonts.text[700], fontSize: 16 }}>Sharing…</Text></View> : <Text style={{ color: '#1A1208', fontFamily: fonts.text[700], fontSize: 16 }}>Share story</Text>}
         </Pressable>
       </View>
     </Modal>

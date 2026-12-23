@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
-import type { ClubEvent, Game, Group, GroupKind, Membership } from './types';
+import type { ClubEvent, Game, Group, GroupKind, Membership, Profile } from './types';
 
-export const GROUP_SELECT = 'id, school_id, kind, name, code, sport, description, avatar_path, banner_path, class_year, verified, source, posting, member_count, follower_count, hidden, merged_into, created_by, created_at';
+export const GROUP_SELECT = 'id, school_id, kind, name, code, sport, description, avatar_path, banner_path, class_year, verified, source, posting, member_count, follower_count, hidden, pinned_post_id, merged_into, created_by, created_at';
 export const GAME_SELECT = '*, team:groups!games_team_id_fkey(id, name, sport)';
 
 export const KIND_LABEL: Record<GroupKind, { one: string; many: string }> = {
@@ -133,7 +133,31 @@ export function formatTime(iso: string) {
   return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
-// Who can post stories as a page: its social media managers, and leaders who made themselves one.
-export function isStoryManager(m: Pick<Membership, 'role' | 'story_manager'> | null | undefined) {
-  return !!m && (m.role === 'manager' || (m.role === 'leader' && !!m.story_manager));
+// Leaders and social media managers run a page together, with the same tools.
+export function runsPage(m: Pick<Membership, 'role'> | null | undefined) {
+  return !!m && (m.role === 'leader' || m.role === 'manager');
+}
+
+// A game nobody has updated for four hours is not shown as live anymore; the captain is asked to finish it.
+const LIVE_FOR = 4 * 3600 * 1000;
+export function isLiveNow(g: Pick<Game, 'status' | 'starts_at' | 'updated_at'>) {
+  const last = Math.max(new Date(g.starts_at).getTime(), new Date(g.updated_at).getTime());
+  return g.status === 'live' && Date.now() - last < LIVE_FOR;
+}
+
+export async function loadGame(id: string) {
+  const { data, error } = await supabase.from('games').select(GAME_SELECT).eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data as unknown as Game | null;
+}
+
+export type JoinRequest = { user_id: string; created_at: string; profile: Pick<Profile, 'id' | 'display_name' | 'avatar_path' | 'class_year'> | null };
+export async function loadJoinRequests(groupId: string) {
+  const { data, error } = await supabase
+    .from('join_requests')
+    .select('user_id, created_at, profile:profiles(id, display_name, avatar_path, class_year)')
+    .eq('group_id', groupId)
+    .order('created_at');
+  if (error) throw error;
+  return (data ?? []) as unknown as JoinRequest[];
 }

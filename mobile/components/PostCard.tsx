@@ -16,16 +16,17 @@ import type { Post } from '@/lib/types';
 import { Avatar } from './Avatar';
 import { GroupAvatar, VerifiedMark } from './Pages';
 import { PostMedia } from './PostMedia';
+import { SharedCard } from './SharedCard';
 import { ActionSheet, Confirm, Icon, icons, type SheetAction } from './ui';
 
 export { POST_SELECT };
 
-const KIND_WORD = { question: 'Question', note: 'Notes', announcement: 'Announcement' } as const;
+const KIND_WORD = { question: 'Question', note: 'Notes' } as const;
 
 // One post, laid out like a timeline: picture on the left, name, @handle and time on one line,
 // then the words, an optional photo, and reply / repost / like / share underneath.
-export function PostCard({ post, liked, reposted = false, onChanged, linkToDetail = true, canManage, showGroup, large }: {
-  post: Post; liked: boolean; reposted?: boolean; onChanged: () => void; linkToDetail?: boolean; canManage?: boolean; showGroup?: boolean; large?: boolean;
+export function PostCard({ post, liked, reposted = false, onChanged, onDeleted, onPageChanged, pinned, linkToDetail = true, canManage, showGroup, large }: {
+  post: Post; liked: boolean; reposted?: boolean; onChanged: () => void; onDeleted?: () => void; onPageChanged?: () => void; pinned?: boolean; linkToDetail?: boolean; canManage?: boolean; showGroup?: boolean; large?: boolean;
 }) {
   const { profile, refreshProfile } = useSession();
   const [menu, setMenu] = useState(false);
@@ -78,15 +79,15 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
   async function doDelete() {
     setConfirm(null);
     const { error } = await supabase.from('posts').delete().eq('id', post.id);
-    if (error) alert(friendlyError(error));
-    onChanged();
+    if (error) return alert(friendlyError(error));
+    (onDeleted ?? onChanged)();
   }
 
   async function doBlock() {
     setConfirm(null);
     const { error } = await supabase.from('blocks').insert({ blocker_id: profile!.id, blocked_id: post.author_id });
     if (error && !error.message.includes('duplicate')) alert(friendlyError(error));
-    onChanged();
+    (onDeleted ?? onChanged)();
   }
 
   async function setHidden(hidden: boolean) {
@@ -105,18 +106,27 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
     onChanged();
   }
 
+  async function togglePagePin() {
+    const { error } = await supabase.rpc('pin_group_post', { p_group: post.group_id, p_post: pinned ? null : post.id });
+    if (error) return alert(friendlyError(error));
+    onPageChanged?.();
+  }
+
   const actions: SheetAction[] = [];
+  if (mine && !post.hidden) actions.push({ label: 'Edit post', onPress: () => router.push({ pathname: '/post/edit', params: { id: post.id } }) });
+  if (canManage && post.group_id && onPageChanged) actions.push({ label: pinned ? 'Unpin from this page' : 'Pin to the top of this page', onPress: togglePagePin });
   if (mine && !post.group_id) actions.push({ label: profile?.pinned_post_id === post.id ? 'Unpin from profile' : 'Pin to profile', onPress: togglePin });
   if (!mine) actions.push({ label: 'Report post', onPress: () => router.push({ pathname: '/report', params: { type: 'post', id: post.id } }) });
   if (!mine) actions.push({ label: `Block ${post.author?.display_name ?? 'this person'}`, destructive: true, onPress: () => setConfirm('block') });
   if (mod && !mine) actions.push({ label: post.hidden ? 'Unhide post (moderator)' : 'Hide post (moderator)', onPress: () => setHidden(!post.hidden) });
   else if (canManage && !mine && post.group_id) actions.push({ label: post.hidden ? 'Unhide post (page leader)' : 'Hide post (page leader)', onPress: () => setHidden(!post.hidden) });
-  if (mine || mod || (canManage && post.group_id)) actions.push({ label: 'Delete post', destructive: true, onPress: () => setConfirm('delete') });
+  if (mine || mod || (canManage && post.group_id)) actions.push({ label: mine ? 'Delete post' : mod ? 'Delete post for everyone (moderator)' : 'Delete post for everyone (page leader)', destructive: true, onPress: () => setConfirm('delete') });
 
   const openAuthor = () => (asPage ? router.push(`/group/${asPage.id}`) : router.push(`/user/${post.author_id}`));
   const sub = [
     asPage ? `by ${post.author?.display_name ?? 'a leader'}` : post.author?.handle ? `@${post.author.handle}` : null,
     timeAgo(post.created_at),
+    post.edited_at ? 'Edited' : null,
     friendsOnly ? 'Friends' : null,
   ].filter(Boolean).join(' · ');
 
@@ -128,6 +138,12 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
           <Text style={{ color: colors.muted, fontSize: 13, fontWeight: '600' }}>
             {post.reposted_by.id === profile?.id ? 'You reposted' : `${post.reposted_by.display_name} reposted`}
           </Text>
+        </View>
+      ) : null}
+      {pinned ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), marginLeft: 24, marginBottom: space(1) }}>
+          <Icon name={icons.pin} size={13} color={colors.muted} />
+          <Text style={{ color: colors.muted, fontSize: 13, fontWeight: '600' }}>Pinned</Text>
         </View>
       ) : null}
       <View style={{ flexDirection: 'row', gap: space(3) }}>
@@ -159,10 +175,16 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
             </View>
           ) : null}
           {post.flagged && mod ? <Text style={{ color: colors.warning, fontSize: 13, marginTop: space(1) }}>Flagged by the keyword filter</Text> : null}
-          {(post.kind !== 'post' && !asPage) || (showGroup && post.group && !asPage) ? (
+          {post.kind === 'announcement' ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(1), marginTop: 2 }}>
+              <Icon name={icons.megaphone} size={13} color={colors.accentInk} />
+              <Text style={{ color: colors.accentInk, fontSize: 13, fontWeight: '600' }}>Announcement</Text>
+            </View>
+          ) : null}
+          {(post.kind !== 'post' && post.kind !== 'announcement') || (showGroup && post.group && !asPage) ? (
             <Text style={{ color: colors.muted, fontSize: 13, marginTop: 2 }}>
-              {post.kind !== 'post' && !asPage ? KIND_WORD[post.kind] : ''}
-              {post.kind !== 'post' && !asPage && showGroup && post.group ? ' · ' : ''}
+              {post.kind !== 'post' && post.kind !== 'announcement' ? KIND_WORD[post.kind] : ''}
+              {post.kind !== 'post' && post.kind !== 'announcement' && showGroup && post.group ? ' · ' : ''}
               {showGroup && post.group ? (
                 <Text accessibilityRole="link" onPress={() => router.push(`/group/${post.group!.id}`)} style={{ color: colors.primary, fontSize: 13, fontWeight: '600' }}>
                   {post.group.name}
@@ -175,6 +197,7 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
             {post.body ? <Text style={{ fontSize: large ? 19 : 16, lineHeight: large ? 26 : 22, color: colors.text, marginTop: 2 }}>{post.body}</Text> : null}
             <PostMedia post={post} />
           </Pressable>
+          <SharedCard event={post.event} game={post.game} />
 
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginLeft: -space(2), marginRight: space(6) }}>
             <Action icon={icons.comment} count={post.comment_count} label={`Reply, ${post.comment_count} ${post.comment_count === 1 ? 'reply' : 'replies'}`} onPress={() => router.push(`/post/${post.id}`)} />
@@ -193,7 +216,7 @@ export function PostCard({ post, liked, reposted = false, onChanged, linkToDetai
         </View>
       </View>
       <ActionSheet visible={menu} onClose={() => setMenu(false)} actions={actions} />
-      <Confirm visible={confirm === 'delete'} title="Delete this post?" body="This can't be undone." confirmLabel="Delete" destructive onCancel={() => setConfirm(null)} onConfirm={doDelete} />
+      <Confirm visible={confirm === 'delete'} title="Delete this post?" body={mine ? "This can't be undone." : `${post.author?.display_name ?? 'The author'}'s post and its replies are deleted for everyone. This can't be undone.`} confirmLabel="Delete" destructive onCancel={() => setConfirm(null)} onConfirm={doDelete} />
       <Confirm
         visible={confirm === 'block'}
         title={`Block ${post.author?.display_name ?? 'this person'}?`}

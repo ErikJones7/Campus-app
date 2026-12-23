@@ -1,10 +1,10 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text, TextInput } from '@/components/Text';
 import { Avatar } from '@/components/Avatar';
 import { POST_SELECT, PostCard } from '@/components/PostCard';
-import { ActionSheet, Button, Empty, ErrorText, Icon, icons, styles, type SheetAction } from '@/components/ui';
+import { ActionSheet, Button, Empty, ErrorText, Icon, icons, LoadFailed, RetryBar, styles, type SheetAction } from '@/components/ui';
 import { colors, space } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
 import { isModerator, useSession } from '@/lib/session';
@@ -24,10 +24,13 @@ export default function PostDetail() {
   const [error, setError] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<Comment | null>(null);
   const [missing, setMissing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
-    const { data: p } = await supabase.from('posts').select(POST_SELECT).eq('id', id).maybeSingle();
+    const { data: p, error: e } = await supabase.from('posts').select(POST_SELECT).eq('id', id).maybeSingle();
+    if (e) return setLoadError(friendlyError(e));
+    setLoadError(null);
     if (!p) return setMissing(true);
     setPost(p as unknown as Post);
     const [{ data: l }, { data: r }] = await Promise.all([
@@ -46,9 +49,7 @@ export default function PostDetail() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useFocusEffect(useCallback(() => { load(); }, [load]));
 
   async function send() {
     if (!text.trim()) return;
@@ -89,14 +90,15 @@ export default function PostDetail() {
   }
 
   if (missing) return <Empty title="This post isn't available" body="It may have been deleted or removed by a moderator." />;
+  if (!post) return loadError ? <LoadFailed message={loadError} onRetry={load} /> : <View style={[styles.screen, { justifyContent: 'center' }]}><ActivityIndicator accessibilityLabel="Loading post" color={colors.primary} /></View>;
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
       <FlatList
         data={comments}
         keyExtractor={(c) => c.id}
-        ListHeaderComponent={post ? <PostCard key={version} post={post} liked={liked} reposted={reposted} onChanged={() => router.back()} linkToDetail={false} large /> : undefined}
-        ListEmptyComponent={post ? <Text style={[styles.muted, { textAlign: 'center', marginTop: space(6) }]}>No replies yet. Start the conversation.</Text> : undefined}
+        ListHeaderComponent={<><RetryBar message={loadError} onRetry={load} /><PostCard key={version} post={post} liked={liked} reposted={reposted} onChanged={load} onDeleted={() => (router.canGoBack() ? router.back() : router.replace('/'))} linkToDetail={false} large /></>}
+        ListEmptyComponent={<Text style={[styles.muted, { textAlign: 'center', marginTop: space(6) }]}>No replies yet. Start the conversation.</Text>}
         renderItem={({ item }) => (
           <View style={{ flexDirection: 'row', gap: space(3), paddingHorizontal: space(4), paddingTop: space(3), paddingBottom: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line }}>
             <Pressable accessibilityRole="link" accessibilityLabel={`${item.author?.display_name || 'Student'}, view profile`} onPress={() => router.push(`/user/${item.author_id}`)}>

@@ -4,7 +4,7 @@ import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { colors, space, T } from '@/constants/theme';
 import { friendlyError } from '@/lib/errors';
-import { isStoryManager, KIND_LABEL, loadEvents, loadGames, loadGroup, loadMembers, myFollows, setFollow } from '@/lib/groups';
+import { KIND_LABEL, loadEvents, loadGames, loadGroup, loadJoinRequests, loadMembers, myFollows, runsPage, setFollow, type JoinRequest } from '@/lib/groups';
 import { loadStoryRail, setOpenRail } from '@/lib/stories';
 import { isModerator, useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -13,55 +13,66 @@ import { Avatar } from './Avatar';
 import { Feed } from './Feed';
 import { Banner, Divider, GameRow, GroupAvatar, VerifiedMark } from './Pages';
 import { EventRow } from './Schedule';
-import { ActionSheet, Button, ComposePrompt, Confirm, Empty, ErrorText, Icon, icons, Segmented, type SheetAction } from './ui';
+import { ActionSheet, Button, ComposePrompt, Confirm, Empty, ErrorText, Icon, icons, LoadFailed, NoticeText, RetryBar, SectionTitle, Segmented, type SheetAction } from './ui';
 
-type Seg = 'posts' | 'members' | 'games' | 'events';
+export type PageTab = 'posts' | 'members' | 'schedule';
+type Ask = { title: string; body?: string; label: string; destructive?: boolean; run: () => void };
 
-export function GroupPage({ groupId }: { groupId: string }) {
+export function GroupPage({ groupId, tab = 'posts' }: { groupId: string; tab?: PageTab }) {
   const { profile } = useSession();
   const [group, setGroup] = useState<Group | null>(null);
   const [members, setMembers] = useState<Membership[]>([]);
   const [yearMembers, setYearMembers] = useState<{ id: string; display_name: string; avatar_path: string | null }[]>([]);
+  const [requests, setRequests] = useState<JoinRequest[]>([]);
   const [games, setGames] = useState<Game[]>([]);
   const [events, setEvents] = useState<ClubEvent[]>([]);
   const [following, setFollowing] = useState(false);
   const [story, setStory] = useState<StoryOwner | null>(null);
-  const [seg, setSeg] = useState<Seg>('posts');
+  const [seg, setSeg] = useState<PageTab>(tab);
   const [missing, setMissing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'follow' | 'join' | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [memberMenu, setMemberMenu] = useState<Membership | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
   // The page's group chat, if its leaders turned it on and you're on the roster (or in that class year).
   const [pageChat, setPageChat] = useState<string | null>(null);
-  useFocusEffect(
-    useCallback(() => {
-      supabase.from('chats').select('id').eq('group_id', groupId).eq('kind', 'page').maybeSingle().then(({ data }) => setPageChat(data?.id ?? null));
-    }, [groupId]),
-  );
-  const [confirm, setConfirm] = useState<null | 'leave' | 'hide' | 'remove'>(null);
 
   const load = useCallback(async () => {
     try {
       const g = await loadGroup(groupId);
       if (!g) return setMissing(true);
       if (g.merged_into) return router.replace(`/group/${g.merged_into}`);
-      setGroup(g);
-      if (g.kind === 'year') {
-        const { data } = await supabase.from('profiles').select('id, display_name, avatar_path').eq('class_year', g.class_year!).eq('onboarded', true).order('display_name').limit(500);
-        setYearMembers(data ?? []);
-      }
       // On class-year pages the member list holds only the officers (president and managers).
-      setMembers(await loadMembers(groupId));
-      if (g.kind === 'team') setGames(await loadGames({ teamId: groupId, limit: 100 }));
-      if (g.kind === 'club') setEvents(await loadEvents({ groupId, upcoming: true }));
-      if (g.kind === 'team' || g.kind === 'club') setFollowing((await myFollows()).has(groupId));
-      if (g.kind !== 'class') {
-        const rail = await loadStoryRail('campus');
-        setStory(rail.find((o) => o.key === `g:${groupId}`) ?? null);
-      }
+      const [people, classmates, asked, teamGames, coming, follows, rail, chat] = await Promise.all([
+        loadMembers(groupId),
+        g.kind === 'year'
+          ? supabase.from('profiles').select('id, display_name, avatar_path').eq('class_year', g.class_year!).eq('onboarded', true).order('display_name').limit(500)
+          : null,
+        g.kind === 'team' ? loadJoinRequests(groupId) : [],
+        g.kind === 'team' ? loadGames({ teamId: groupId, limit: 100 }) : [],
+        g.kind !== 'class' ? loadEvents({ groupId, upcoming: true }) : [],
+        g.kind === 'team' || g.kind === 'club' ? myFollows() : null,
+        g.kind !== 'class' ? loadStoryRail('campus') : [],
+        supabase.from('chats').select('id').eq('group_id', groupId).eq('kind', 'page').maybeSingle(),
+      ]);
+      if (classmates?.error) throw classmates.error;
+      if (chat.error) throw chat.error;
+      setMembers(people);
+      setYearMembers(classmates?.data ?? []);
+      setRequests(asked);
+      setGames(teamGames);
+      setEvents(coming);
+      setFollowing(!!follows?.has(groupId));
+      setStory(rail.find((o) => o.key === `g:${groupId}`) ?? null);
+      setPageChat(chat.data?.id ?? null);
+      // Last, so the page never shows "no leader yet" while the rest is still on its way.
+      setGroup(g);
+      setLoadError(null);
     } catch (e) {
-      setNote(friendlyError(e));
+      setLoadError(friendlyError(e));
     }
   }, [groupId]);
 
@@ -72,84 +83,143 @@ export function GroupPage({ groupId }: { groupId: string }) {
   );
 
   if (missing) return <Empty title="This page isn't available" body="It may have been removed or it belongs to another class year." />;
+  if (!group && loadError) return <LoadFailed message={loadError} onRetry={load} />;
   if (!group || !profile) return <ActivityIndicator style={{ marginTop: space(10) }} color={colors.primary} />;
 
   const me = members.find((m) => m.user_id === profile.id);
   const mod = isModerator(profile) && (profile.role === 'owner' || group.school_id === profile.school_id);
   const isYear = group.kind === 'year';
+  const isTeam = group.kind === 'team';
   const inYear = isYear && profile.class_year === group.class_year;
-  const leader = me?.role === 'leader' && (!isYear || inYear);
-  const officer = (me?.role === 'leader' || me?.role === 'manager') && (!isYear || inYear);
-  const canManage = leader || mod;
-  // Everyone on the roster posts; only social media managers post stories as the page.
+  // Leaders and social media managers have the same tools.
+  const runs = runsPage(me) && (!isYear || inYear);
+  const canManage = runs || mod;
+  // Everyone on the roster posts; leaders and managers also post announcements and stories as the page.
   const canPost = isYear ? inYear : !!me;
-  const storyManager = isStoryManager(me) && (!isYear || inYear);
   const leaders = members.filter((m) => m.role === 'leader');
-  const managers = members.filter((m) => isStoryManager(m));
-  const followable = group.kind === 'team' || group.kind === 'club';
+  const managers = members.filter((m) => m.role === 'manager');
+  const followable = isTeam || group.kind === 'club';
   const label = KIND_LABEL[group.kind];
+  const requested = requests.some((r) => r.user_id === profile.id);
+  const waiting = canManage ? requests.filter((r) => r.user_id !== profile.id) : [];
+  const leaderWord = isYear ? 'class president' : isTeam ? 'captain' : 'leader';
+  const powers = `They'll be able to edit this page, manage ${isYear ? 'its social media managers' : isTeam ? 'the roster' : 'members'}, add events${isTeam ? ', games and scores' : ''}, and post announcements and stories as the page.`;
 
   async function rpc(name: string, args: Record<string, unknown>, done?: string) {
-    setBusy(true);
-    const { error } = await supabase.rpc(name, args);
-    setBusy(false);
-    if (error) setNote(friendlyError(error));
-    else if (done) setNote(done);
+    setError(null);
+    setNotice(null);
+    const { error: e } = await supabase.rpc(name, args);
+    if (e) setError(friendlyError(e));
+    else if (done) setNotice(done);
     await load();
-    return !error;
+    return !e;
+  }
+
+  const editPage = () => router.push({ pathname: '/group/edit', params: { id: group.id } });
+  const postStory = () => router.push({ pathname: '/story/new', params: { group: group.id } });
+
+  function askLeave() {
+    setAsk({
+      title: `Leave ${group!.name}?`,
+      body: runs ? `You'll stop running this page and lose your role as ${me?.title || (me?.role === 'leader' ? leaderWord : 'social media manager')}. Only another leader or an ambassador can give it back.` : isTeam ? 'A captain has to approve you again if you want to come back.' : 'You can join again anytime.',
+      label: 'Leave',
+      destructive: true,
+      run: () => rpc('leave_group', { p_group: group!.id }),
+    });
+  }
+
+  async function togglePageChat() {
+    const { data, error: e } = await supabase.rpc('set_page_chat', { p_group: group!.id, p_on: !pageChat });
+    if (e) return setError(friendlyError(e));
+    setPageChat(pageChat ? null : (data as string));
+    setError(null);
+    setNotice(pageChat ? 'Group chat turned off. Its messages are kept.' : `Group chat is on. Everyone ${isYear ? 'in this class year' : 'on this page'} can open it here.`);
   }
 
   const actions: SheetAction[] = [];
-  if (canManage) actions.push({ label: 'Edit page', onPress: () => router.push({ pathname: '/group/edit', params: { id: group.id } }) });
-  if (mod && !isYear) {
-    actions.push({ label: group.verified ? 'Remove verified mark (ambassador)' : 'Verify page (ambassador)', onPress: () => rpc('mod_verify_group', { p_group: group.id, p_verified: !group.verified }) });
-    actions.push({ label: 'Merge into another page (ambassador)', onPress: () => router.push({ pathname: '/group/merge', params: { id: group.id } }) });
-    actions.push({ label: group.hidden ? 'Unhide page (ambassador)' : 'Hide page (ambassador)', destructive: !group.hidden, onPress: () => (group.hidden ? rpc('mod_set_hidden', { p_target_type: 'group', p_target_id: group.id, p_hidden: false }) : setConfirm('hide')) });
-  }
+  if (runs) actions.push({ label: 'Post a story as this page', onPress: postStory });
+  if (canManage) actions.push({ label: 'Edit page', onPress: editPage });
   if (canManage)
     actions.push({
       label: pageChat ? 'Turn off the page group chat' : 'Turn on a group chat for this page',
-      onPress: async () => {
-        const { data, error } = await supabase.rpc('set_page_chat', { p_group: group.id, p_on: !pageChat });
-        if (error) return setNote(friendlyError(error));
-        setPageChat(pageChat ? null : (data as string));
-        setNote(pageChat ? 'Group chat turned off.' : `Group chat is on. Everyone ${isYear ? 'in this class year' : 'on the roster'} can open it from this page.`);
+      onPress: () =>
+        pageChat
+          ? setAsk({ title: 'Turn off this group chat?', body: 'It disappears from Messages for everyone on this page. The messages are kept and come back if you turn it on again.', label: 'Turn off', destructive: true, run: togglePageChat })
+          : togglePageChat(),
+    });
+  if (runs)
+    actions.push({
+      label: 'Hand over my role',
+      onPress: () => {
+        setSeg('members');
+        setError(null);
+        setNotice(`Tap the person taking over, then "Hand over my role". They get your role and title.`);
       },
     });
-  if (storyManager) actions.push({ label: 'Post a story as this page', onPress: () => router.push({ pathname: '/story/new', params: { group: group.id } }) });
-  if (leader && me) actions.push({ label: me.story_manager ? 'Stop running this page’s stories' : 'Run this page’s stories myself', onPress: () => rpc('set_social_manager', { p_group: group.id, p_user: profile.id, p_on: !me.story_manager }) });
-  if (!leader && followable)
-    actions.push({ label: group.kind === 'team' ? 'I\'m a captain' : 'I\'m a leader of this club', onPress: () => router.push({ pathname: '/group/lead', params: { id: group.id, kind: group.kind } }) });
-  if (!leader && inYear) actions.push({ label: 'I\'m the class president', onPress: () => router.push({ pathname: '/group/lead', params: { id: group.id, kind: 'year' } }) });
+  if (mod && !isYear) {
+    actions.push({ label: group.verified ? 'Remove verified mark (moderator)' : 'Verify page (moderator)', onPress: () => rpc('mod_verify_group', { p_group: group.id, p_verified: !group.verified }) });
+    actions.push({ label: 'Merge into another page (moderator)', onPress: () => router.push({ pathname: '/group/merge', params: { id: group.id } }) });
+    actions.push({
+      label: group.hidden ? 'Unhide page (moderator)' : 'Hide page (moderator)',
+      destructive: !group.hidden,
+      onPress: () =>
+        group.hidden
+          ? rpc('mod_set_hidden', { p_target_type: 'group', p_target_id: group.id, p_hidden: false }, 'Students can see this page again.')
+          : setAsk({ title: 'Hide this page?', body: "Students won't see it or its posts. You can unhide it later.", label: 'Hide', destructive: true, run: () => rpc('mod_set_hidden', { p_target_type: 'group', p_target_id: group.id, p_hidden: true }, 'Hidden from students.') }),
+    });
+  }
+  if (!runs && followable)
+    actions.push({ label: isTeam ? "I'm a captain" : "I'm a leader of this club", onPress: () => router.push({ pathname: '/group/lead', params: { id: group.id, kind: group.kind } }) });
+  if (!runs && inYear) actions.push({ label: "I'm the class president", onPress: () => router.push({ pathname: '/group/lead', params: { id: group.id, kind: 'year' } }) });
+  if (me && !isYear) actions.push({ label: `Leave ${label.one.toLowerCase()}`, destructive: true, onPress: askLeave });
   if (!isYear) actions.push({ label: 'Report page', onPress: () => router.push({ pathname: '/report', params: { type: 'group', id: group.id } }) });
 
-  const set = (m: Membership, role: string, title: string | null) => rpc('set_member', { p_group: group.id, p_user: m.user_id, p_role: role, p_title: title });
+  const set = (m: Membership, role: string, title: string | null, done: string) => rpc('set_member', { p_group: group.id, p_user: m.user_id, p_role: role, p_title: title }, done);
   const memberActions: SheetAction[] = [];
   if (memberMenu) {
     const m = memberMenu;
+    const who = m.profile?.display_name ?? 'this member';
+    const self = m.user_id === profile.id;
     memberActions.push({ label: 'View profile', onPress: () => router.push(`/user/${m.user_id}`) });
-    if (canManage) {
-      const on = isStoryManager(m);
-      memberActions.push({ label: on ? 'Remove as social media manager' : 'Make social media manager', onPress: () => rpc('set_social_manager', { p_group: group.id, p_user: m.user_id, p_on: !on }) });
-    }
-    // Leaders are named by an ambassador on class pages, and by leaders on clubs and teams.
-    if (canManage && (!isYear || mod)) {
+    if (runs && !self)
+      memberActions.push({
+        label: 'Hand over my role',
+        onPress: () =>
+          setAsk({
+            title: `Hand over to ${who}?`,
+            body: `${who} becomes ${me?.title || leaderWord} and runs this page. You ${isYear ? 'go back to being a classmate' : 'stay as a regular member'}. Only they or an ambassador can undo this.`,
+            label: 'Hand over',
+            destructive: true,
+            run: () => rpc('hand_over_page', { p_group: group.id, p_to: m.user_id }, `${who} now runs this page.`),
+          }),
+      });
+    if (canManage && m.role !== 'leader')
+      memberActions.push(
+        m.role === 'manager'
+          ? { label: 'Remove as social media manager', onPress: () => setAsk({ title: `Remove ${who} as social media manager?`, body: `They ${isYear ? 'go back to being a classmate' : 'stay a member'} but can't manage this page anymore.`, label: 'Remove', destructive: true, run: () => rpc('set_social_manager', { p_group: group.id, p_user: m.user_id, p_on: false }, `${who} is no longer a social media manager.`) }) }
+          : { label: 'Make social media manager', onPress: () => setAsk({ title: `Make ${who} a social media manager?`, body: powers, label: 'Make manager', run: () => rpc('set_social_manager', { p_group: group.id, p_user: m.user_id, p_on: true }, `${who} is now a social media manager.`) }) },
+      );
+    // Leaders are named by an ambassador on class pages, and by the people who run it on clubs and teams.
+    if (canManage && (!isYear || mod))
       memberActions.push(
         m.role === 'leader'
-          ? { label: isYear ? 'Remove as class president' : 'Make a regular member', onPress: () => set(m, 'member', null) }
-          : { label: isYear ? 'Make class president' : group.kind === 'team' ? 'Make captain' : 'Make leader', onPress: () => set(m, 'leader', isYear ? 'Class President' : group.kind === 'team' ? 'Captain' : 'Officer') },
+          ? { label: isYear ? 'Remove as class president' : 'Make a regular member', onPress: () => setAsk({ title: `Remove ${self ? 'yourself' : who} as ${leaderWord}?`, body: `${self ? 'You' : 'They'} won't be able to manage this page anymore.`, label: 'Remove', destructive: true, run: () => set(m, 'member', null, `${self ? 'You are' : `${who} is`} no longer ${leaderWord}.`) }) }
+          : { label: `Make ${leaderWord}`, onPress: () => setAsk({ title: `Make ${who} ${isYear ? '' : 'a '}${leaderWord}?`, body: powers, label: `Make ${leaderWord}`, run: () => set(m, 'leader', isYear ? 'Class President' : isTeam ? 'Captain' : 'Officer', `${who} is now ${isYear ? '' : 'a '}${leaderWord}.`) }) },
       );
-    }
     if (canManage && !isYear) {
       memberActions.push({ label: 'Change title', onPress: () => router.push({ pathname: '/group/member-title', params: { group: group.id, user: m.user_id, role: m.role, title: m.title ?? '' } }) });
-      if (m.user_id !== profile.id) memberActions.push({ label: 'Remove from page', destructive: true, onPress: () => setConfirm('remove') });
+      if (!self)
+        memberActions.push({
+          label: `Remove from ${isTeam ? 'roster' : 'page'}`,
+          destructive: true,
+          onPress: () => setAsk({ title: `Remove ${who} from ${group.name}?`, body: isTeam ? "They can't post here anymore. They can ask to join again." : "They aren't told, and they can join again.", label: 'Remove', destructive: true, run: () => rpc('set_member', { p_group: group.id, p_user: m.user_id, p_role: 'remove' }, `${who} was removed.`) }),
+        });
     }
   }
 
-  const segs: { key: Seg; label: string }[] = [{ key: 'posts', label: 'Posts' }];
-  if (group.kind === 'team') segs.push({ key: 'games', label: 'Schedule' });
-  if (group.kind === 'club') segs.push({ key: 'events', label: 'Schedule' });
-  segs.push({ key: 'members', label: isYear ? 'Classmates' : group.kind === 'team' ? 'Roster' : 'Members' });
+  const segs: { key: PageTab; label: string }[] = [{ key: 'posts', label: 'Posts' }];
+  if (group.kind !== 'class') segs.push({ key: 'schedule', label: 'Schedule' });
+  segs.push({ key: 'members', label: `${isYear ? 'Classmates' : isTeam ? 'Roster' : 'Members'}${waiting.length ? ` (${waiting.length} new)` : ''}` });
 
   const subtitle = isYear
     ? `${yearMembers.length} classmate${yearMembers.length === 1 ? '' : 's'} on the app`
@@ -157,14 +227,42 @@ export function GroupPage({ groupId }: { groupId: string }) {
         label.one,
         group.code,
         group.sport,
-        `${group.member_count} ${group.kind === 'team' ? 'on the roster' : `member${group.member_count === 1 ? '' : 's'}`}`,
+        `${group.member_count} ${isTeam ? 'on the roster' : `member${group.member_count === 1 ? '' : 's'}`}`,
         followable ? `${group.follower_count} follower${group.follower_count === 1 ? '' : 's'}` : null,
       ]
         .filter(Boolean)
         .join(' · ');
 
+  async function toggleFollow() {
+    setBusy('follow');
+    setError(null);
+    try {
+      await setFollow(group!.id, !following);
+      setFollowing(!following);
+      setGroup({ ...group!, follower_count: group!.follower_count + (following ? -1 : 1) });
+    } catch (e) {
+      setError(friendlyError(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function join() {
+    setBusy('join');
+    if (requested) {
+      const { error: e } = await supabase.from('join_requests').delete().eq('group_id', group!.id).eq('user_id', profile!.id);
+      if (e) setError(friendlyError(e));
+      else setNotice('Request canceled.');
+      await load();
+    } else {
+      await rpc('join_group', { p_group: group!.id }, isTeam ? `Request sent. ${leaders.length ? 'A captain' : 'An ambassador'} will confirm you're on the team.` : undefined);
+    }
+    setBusy(null);
+  }
+
   const header = (
     <View>
+      <RetryBar message={loadError} onRetry={load} />
       <Banner path={group.banner_path} height={120} />
       <View style={{ paddingHorizontal: space(4), marginTop: -32 }}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
@@ -195,92 +293,91 @@ export function GroupPage({ groupId }: { groupId: string }) {
         <Text style={[T.small, { marginTop: space(1) }]}>{subtitle}</Text>
         {group.hidden ? <Text style={{ color: colors.warning, marginTop: space(1) }}>Hidden from students</Text> : null}
         {!group.verified && !isYear ? <Text style={{ color: colors.muted, fontSize: 13, marginTop: space(1) }}>Added by a student · waiting for an ambassador to verify</Text> : null}
-        {isYear ? <Text style={{ color: colors.muted, fontSize: 13, marginTop: space(1) }}>Only the Class of {group.class_year} can see this page.</Text> : null}
+        {isYear ? <Text style={{ color: colors.muted, fontSize: 13, marginTop: space(1) }}>Only the Class of {group.class_year} can see this page and its stories.</Text> : null}
         {group.description ? <Text style={[T.body, { marginTop: space(3) }]}>{group.description}</Text> : null}
-        {leaders.length ? (
+        {leaders.length || managers.length ? (
           <Text style={{ color: colors.muted, marginTop: space(2), fontSize: 13 }}>
-            Run by {leaders.map((l) => `${l.profile?.display_name}${l.title ? ` (${l.title})` : ''}`).join(', ')}
-            {managers.length ? ` · Social media: ${managers.map((m) => m.profile?.display_name).join(', ')}` : ''}
+            {[
+              leaders.length ? `Run by ${leaders.map((l) => `${l.profile?.display_name}${l.title ? ` (${l.title})` : ''}`).join(', ')}` : null,
+              managers.length ? `Social media: ${managers.map((m) => m.profile?.display_name).join(', ')}` : null,
+            ].filter(Boolean).join(' · ')}
           </Text>
         ) : followable || isYear ? (
-          <Text style={{ color: colors.muted, marginTop: space(2), fontSize: 13 }}>No {group.kind === 'team' ? 'captain' : isYear ? 'class president' : 'leader'} yet.</Text>
+          <Text style={{ color: colors.muted, marginTop: space(2), fontSize: 13 }}>No {leaderWord} yet.</Text>
         ) : null}
         {!isYear ? (
           <View style={{ flexDirection: 'row', gap: space(2), marginTop: space(4) }}>
             {followable && !me ? (
-              <Button
-                title={following ? 'Following' : 'Follow'}
-                kind={following ? 'secondary' : 'primary'}
-                onPress={async () => {
-                  setBusy(true);
-                  try {
-                    await setFollow(group.id, !following);
-                    setFollowing(!following);
-                    setGroup({ ...group, follower_count: group.follower_count + (following ? -1 : 1) });
-                  } catch (e) {
-                    setNote(friendlyError(e));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-                style={{ flex: 1 }}
-              />
+              <Button title={following ? 'Following' : 'Follow'} kind={following ? 'secondary' : 'primary'} onPress={toggleFollow} loading={busy === 'follow'} style={{ flex: 1 }} />
             ) : null}
-            {me ? (
-              <Button
-                title={officer ? (leader ? 'You run this page' : 'Social media manager') : group.kind === 'team' ? 'On the roster' : group.kind === 'class' ? 'In this class' : 'Member'}
-                kind="secondary"
-                onPress={() => (leader ? null : setConfirm('leave'))}
-                style={{ flex: 1 }}
-                disabled={leader}
-              />
+            {runs ? (
+              <Button title="Page tools" kind="secondary" onPress={() => setMenu(true)} style={{ flex: 1 }} />
+            ) : me ? (
+              <Button title={isTeam ? 'On the roster' : group.kind === 'class' ? 'In this course' : 'Member'} kind="secondary" onPress={askLeave} style={{ flex: 1 }} />
             ) : (
               <Button
-                title={group.kind === 'class' ? 'Join class' : group.kind === 'team' ? 'Join roster' : 'Join club'}
+                title={requested ? 'Requested' : group.kind === 'class' ? 'Join course' : isTeam ? 'Ask to join' : 'Join club'}
                 kind={followable ? 'secondary' : 'primary'}
-                onPress={() => rpc('join_group', { p_group: group.id })}
-                loading={busy}
+                onPress={join}
+                loading={busy === 'join'}
                 style={{ flex: 1 }}
               />
             )}
-            {canManage ? <Button title="Edit page" kind="secondary" onPress={() => router.push({ pathname: '/group/edit', params: { id: group.id } })} style={{ flex: 1 }} /> : null}
+            {canManage ? <Button title="Edit page" kind="secondary" onPress={editPage} style={{ flex: 1 }} /> : null}
           </View>
-        ) : storyManager ? (
+        ) : canManage ? (
           <View style={{ flexDirection: 'row', gap: space(2), marginTop: space(4) }}>
-            <Button title="Post a class story" kind="secondary" onPress={() => router.push({ pathname: '/story/new', params: { group: group.id } })} style={{ flex: 1 }} />
+            {runs ? <Button title="Page tools" kind="secondary" onPress={() => setMenu(true)} style={{ flex: 1 }} /> : null}
+            <Button title="Edit page" kind="secondary" onPress={editPage} style={{ flex: 1 }} />
           </View>
         ) : null}
-        {!isYear && storyManager ? (
-          <Button title="Post a story as this page" kind="ghost" onPress={() => router.push({ pathname: '/story/new', params: { group: group.id } })} style={{ marginTop: space(2) }} />
-        ) : null}
+        {runs ? <Button title="Post a story as this page" kind="ghost" onPress={postStory} style={{ marginTop: space(2) }} /> : null}
         {pageChat && (canPost || mod) ? (
           <Button title="Open group chat" kind="secondary" onPress={() => router.push({ pathname: '/chat/[id]', params: { id: pageChat } })} style={{ marginTop: space(2) }} />
         ) : null}
-        <ErrorText>{note}</ErrorText>
+        <ErrorText>{error}</ErrorText>
+        <NoticeText>{notice}</NoticeText>
       </View>
       <View style={{ height: space(4) }} />
-      <Segmented<Seg> options={segs} value={seg} onChange={setSeg} />
+      <Segmented<PageTab> options={segs} value={seg} onChange={setSeg} />
       {seg === 'posts' && canPost ? (
         <ComposePrompt
-          onPress={() => router.push({ pathname: '/compose', params: { groupId: group.id, groupName: group.name, groupKind: group.kind, leader: officer ? '1' : '' } })}
+          onPress={() => router.push({ pathname: '/compose', params: { groupId: group.id, groupName: group.name, groupKind: group.kind, leader: runs ? '1' : '' } })}
           label="Write a post on this page"
           avatar={<Avatar path={profile.avatar_path} name={profile.display_name} size={32} />}
-          text={group.kind === 'class' ? 'Ask a question or share notes' : officer ? 'Post an update or announcement' : `Post to ${group.name}`}
+          text={group.kind === 'class' ? 'Ask a question or share notes' : runs ? 'Post an update or announcement' : `Post to ${group.name}`}
         />
       ) : null}
       {seg === 'posts' && !canPost && !isYear ? (
         <Text style={[T.small, { paddingHorizontal: space(4), paddingVertical: space(3) }]}>
-          {group.kind === 'team' ? 'Only players on the roster post here. Everyone can comment.' : 'Join to post here. Everyone can comment.'}
+          {isTeam ? 'Only players on the roster post here. Everyone can comment.' : 'Join to post here. Everyone can comment.'}
         </Text>
       ) : null}
-      {seg === 'events' && canManage ? (
-        <View style={{ paddingHorizontal: space(4), marginVertical: space(3) }}>
-          <Button title="Add an event" kind="accent" onPress={() => router.push({ pathname: '/group/event', params: { group: group.id } })} />
+      {seg === 'schedule' && canManage ? (
+        <View style={{ flexDirection: 'row', gap: space(2), paddingHorizontal: space(4), marginVertical: space(3) }}>
+          {isTeam ? <Button title="Add a game" kind="accent" onPress={() => router.push({ pathname: '/game/edit', params: { team: group.id } })} style={{ flex: 1 }} /> : null}
+          <Button
+            title={isTeam ? 'Add practice' : 'Add an event'}
+            kind={isTeam ? 'secondary' : 'accent'}
+            onPress={() => router.push({ pathname: '/group/event', params: { group: group.id, ...(isTeam ? { preset: 'practice' } : {}) } })}
+            style={{ flex: 1 }}
+          />
         </View>
       ) : null}
-      {seg === 'games' && canManage ? (
- <View style={{ paddingHorizontal: space(4), marginVertical: space(3) }}>
-          <Button title="Add a game" kind="accent" onPress={() => router.push({ pathname: '/game/edit', params: { team: group.id } })} />
+      {seg === 'members' && waiting.length ? (
+        <View>
+          <SectionTitle>Asking to join</SectionTitle>
+          {waiting.map((r) => (
+            <View key={r.user_id} style={{ flexDirection: 'row', alignItems: 'center', gap: space(2), paddingHorizontal: space(4), paddingVertical: space(2) }}>
+              <Pressable accessibilityRole="link" accessibilityLabel={`${r.profile?.display_name ?? 'Student'}, view profile`} onPress={() => router.push(`/user/${r.user_id}`)} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space(3), minHeight: 44 }}>
+                <Avatar path={r.profile?.avatar_path} name={r.profile?.display_name} size={40} />
+                <Text numberOfLines={1} style={{ flex: 1, fontSize: 16, fontWeight: '600', color: colors.text }}>{r.profile?.display_name ?? 'Student'}</Text>
+              </Pressable>
+              <Button title="Approve" onPress={() => rpc('respond_join_request', { p_group: group.id, p_user: r.user_id, p_approve: true }, `${r.profile?.display_name ?? 'They'} joined the roster.`)} style={{ minHeight: 44, paddingHorizontal: space(3) }} />
+              <Button title="Decline" kind="secondary" onPress={() => rpc('respond_join_request', { p_group: group.id, p_user: r.user_id, p_approve: false }, 'Request declined.')} style={{ minHeight: 44, paddingHorizontal: space(3) }} />
+            </View>
+          ))}
+          <SectionTitle>On the roster</SectionTitle>
         </View>
       ) : null}
     </View>
@@ -288,17 +385,20 @@ export function GroupPage({ groupId }: { groupId: string }) {
 
   const sheets = (
     <>
-      <ActionSheet visible={menu} onClose={() => setMenu(false)} actions={actions} />
-      <ActionSheet visible={!!memberMenu && confirm !== 'remove'} onClose={() => setMemberMenu(null)} actions={memberActions} title={memberMenu?.profile?.display_name} />
-      <Confirm visible={confirm === 'leave'} title={`Leave ${group.name}?`} confirmLabel="Leave" onCancel={() => setConfirm(null)} onConfirm={() => { setConfirm(null); rpc('leave_group', { p_group: group.id }); }} />
-      <Confirm visible={confirm === 'hide'} title="Hide this page?" body="Students won't see it or its posts. You can unhide it later." confirmLabel="Hide" destructive onCancel={() => setConfirm(null)} onConfirm={() => { setConfirm(null); rpc('mod_set_hidden', { p_target_type: 'group', p_target_id: group.id, p_hidden: true }); }} />
+      <ActionSheet visible={menu} onClose={() => setMenu(false)} actions={actions} title={group.name} />
+      <ActionSheet visible={!!memberMenu} onClose={() => setMemberMenu(null)} actions={memberActions} title={memberMenu?.profile?.display_name} />
       <Confirm
-        visible={confirm === 'remove'}
-        title={`Remove ${memberMenu?.profile?.display_name ?? 'this member'}?`}
-        confirmLabel="Remove"
-        destructive
-        onCancel={() => { setConfirm(null); setMemberMenu(null); }}
-        onConfirm={() => { const m = memberMenu; setConfirm(null); setMemberMenu(null); if (m) rpc('set_member', { p_group: group.id, p_user: m.user_id, p_role: 'remove' }); }}
+        visible={!!ask}
+        title={ask?.title ?? ''}
+        body={ask?.body}
+        confirmLabel={ask?.label ?? 'OK'}
+        destructive={ask?.destructive}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => {
+          const next = ask;
+          setAsk(null);
+          next?.run();
+        }}
       />
     </>
   );
@@ -306,44 +406,54 @@ export function GroupPage({ groupId }: { groupId: string }) {
   if (seg === 'posts')
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <Feed groupId={group.id} canManage={canManage} header={header} emptyTitle="No posts yet" emptyBody={canPost ? 'Start the conversation.' : undefined} />
-        {sheets}
-      </View>
-    );
-
-  if (seg === 'games')
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <FlatList
-          data={games}
-          keyExtractor={(g) => g.id}
-          ListHeaderComponent={header}
-          renderItem={({ item }) => (
-            <GameRow game={item} showTeam={false} onPress={canManage ? () => router.push({ pathname: '/game/edit', params: { team: group.id, id: item.id } }) : undefined} />
-          )}
-          ListEmptyComponent={<Empty title="No games yet" body={canManage ? 'Add your schedule so the school can follow along.' : 'The captains haven\'t posted a schedule yet.'} />}
-          contentContainerStyle={{ paddingBottom: space(24) }}
+        <Feed
+          groupId={group.id}
+          pinnedId={group.pinned_post_id}
+          canManage={canManage}
+          onPageChanged={load}
+          header={header}
+          emptyTitle="No posts yet"
+          emptyBody={canPost ? 'Start the conversation.' : undefined}
+          emptyAction={canPost ? { label: 'Write the first post', onPress: () => router.push({ pathname: '/compose', params: { groupId: group.id, groupName: group.name, groupKind: group.kind, leader: runs ? '1' : '' } }) } : undefined}
         />
         {sheets}
       </View>
     );
 
-  if (seg === 'events')
+  if (seg === 'schedule') {
+    type Row = { key: string; title?: string; game?: Game; event?: ClubEvent; at: number };
+    const cutoff = Date.now() - 3 * 3600 * 1000;
+    const all: Row[] = [
+      ...games.map((g) => ({ key: g.id, game: g, at: new Date(g.starts_at).getTime() })),
+      ...events.map((e) => ({ key: e.id, event: e, at: new Date(e.starts_at).getTime() })),
+    ];
+    const isPast = (r: Row) => r.game?.status === 'final' || r.at < cutoff;
+    const next = all.filter((r) => !isPast(r)).sort((a, b) => a.at - b.at);
+    const past = all.filter(isPast).sort((a, b) => b.at - a.at);
+    const rows: Row[] = [...next, ...(past.length ? [{ key: 'past', title: 'Results', at: 0 }, ...past] : [])];
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <FlatList
-          data={events}
-          keyExtractor={(e) => e.id}
+          data={rows}
+          keyExtractor={(r) => r.key}
           ListHeaderComponent={header}
-          renderItem={({ item }) => (
-            <EventRow event={item} showClub={false} onPress={() => router.push({ pathname: '/event/[id]', params: { id: item.id } })} />
-          )}
-          ListEmptyComponent={<Empty title="Nothing scheduled" body={canManage ? 'Add meetings, events and matches so the school can see them.' : 'The leaders haven\'t posted any events yet.'} />}
+          renderItem={({ item }) =>
+            item.title ? <SectionTitle>{item.title}</SectionTitle>
+            : item.game ? <GameRow game={item.game} showTeam={false} />
+            : <EventRow event={item.event!} showClub={false} />
+          }
+          ListEmptyComponent={
+            <Empty
+              title="Nothing scheduled"
+              body={canManage ? `Add ${isTeam ? 'your games and practices' : 'meetings and events'} so ${isYear ? 'your class' : 'the school'} can see them.` : `The ${isTeam ? 'captains haven' : isYear ? 'class president hasn' : 'leaders haven'}'t posted a schedule yet.`}
+            />
+          }
           contentContainerStyle={{ paddingBottom: space(24) }}
         />
         {sheets}
       </View>
     );
+  }
 
   const officers = new Map(members.map((m) => [m.user_id, m]));
   const people = isYear
@@ -367,14 +477,14 @@ export function GroupPage({ groupId }: { groupId: string }) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={item.sub ? `${item.name}, ${item.sub}` : item.name}
-              onPress={() => (item.m ? setMemberMenu(item.m) : router.push(`/user/${item.id}`))}
+              onPress={() => (item.m && canManage ? setMemberMenu(item.m) : router.push(`/user/${item.id}`))}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(4), paddingVertical: space(3), minHeight: 60, backgroundColor: pressed ? colors.primarySoft : 'transparent' })}>
               <Avatar path={item.avatar} name={item.name} size={40} />
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 16, fontWeight: '600', color: colors.text }}>{item.name}</Text>
                 {item.sub ? <Text style={{ color: colors.accentInk, fontSize: 13, fontWeight: '500' }}>{item.sub}</Text> : null}
               </View>
-              <Icon name={icons.chevron} size={14} color={colors.muted} />
+              <Icon name={item.m && canManage ? icons.more : icons.chevron} size={14} color={colors.muted} />
             </Pressable>
             {index < people.length - 1 ? <Divider /> : null}
           </View>

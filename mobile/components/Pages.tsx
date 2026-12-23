@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/Text';
 import { colors, space, T } from '@/constants/theme';
-import { formatGameTime, gameResult } from '@/lib/groups';
+import { formatGameTime, gameResult, isLiveNow } from '@/lib/groups';
 import { useSignedUrls } from '@/lib/images';
 import type { Game, Group, GroupKind } from '@/lib/types';
 import { Icon, icons } from './ui';
@@ -62,15 +62,15 @@ export function GroupRow({ group, subtitle, right }: { group: Group; subtitle?: 
   );
 }
 
-export function GameRow({ game, showTeam = true, onPress }: { game: Game; showTeam?: boolean; onPress?: () => void }) {
+// Opens the game's own page, with the score, place, time and Share.
+export function GameRow({ game, showTeam = true }: { game: Game; showTeam?: boolean }) {
   const result = gameResult(game);
   const vs = game.home_away === 'away' ? '@' : 'vs';
   const statusText =
-    game.status === 'live' ? 'Live' : game.status === 'postponed' ? 'Postponed' : game.status === 'canceled' ? 'Canceled' : null;
+    game.status === 'live' ? (isLiveNow(game) ? 'Live' : 'Final score not posted') : game.status === 'postponed' ? 'Postponed' : game.status === 'canceled' ? 'Canceled' : null;
   return (
     <Pressable
-      disabled={!onPress && !showTeam}
-      onPress={onPress ?? (() => router.push(`/group/${game.team_id}`))}
+      onPress={() => router.push(`/game/${game.id}`)}
       accessibilityRole="button"
       style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), minHeight: 64, gap: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.line, backgroundColor: pressed ? colors.primarySoft : 'transparent' })}>
       <View style={{ flex: 1 }}>
@@ -91,10 +91,10 @@ export function GameRow({ game, showTeam = true, onPress }: { game: Game; showTe
               {result === 'W' ? 'Win' : result === 'L' ? 'Loss' : 'Tie'}
             </Text>
           ) : null}
-          {statusText ? <Text style={{ fontSize: 13, fontWeight: '600', color: colors.danger }}>{statusText}</Text> : null}
+          {statusText ? <Text style={{ fontSize: 13, fontWeight: '600', color: isLiveNow(game) ? colors.danger : colors.muted }}>{statusText}</Text> : null}
         </View>
       ) : statusText ? (
-        <Text style={{ fontSize: 13, fontWeight: '600', color: game.status === 'live' ? colors.danger : colors.warning }}>{statusText}</Text>
+        <Text style={{ fontSize: 13, fontWeight: '600', color: isLiveNow(game) ? colors.danger : colors.warning }}>{statusText}</Text>
       ) : null}
     </Pressable>
   );

@@ -20,10 +20,10 @@ const KINDS = Object.entries(EVENT_KIND).map(([key, label]) => ({ key: key as Ev
 // Page leaders (and ambassadors, for campus-wide events) add and edit events.
 // With no page given, it's a campus event like a dance.
 export default function EditEvent() {
-  const { group, id } = useLocalSearchParams<{ group?: string; id?: string }>();
+  const { group, id, preset } = useLocalSearchParams<{ group?: string; id?: string; preset?: 'practice' }>();
   const { profile } = useSession();
-  const [title, setTitle] = useState('');
-  const [kind, setKind] = useState<EventKind>(group ? 'event' : 'social');
+  const [title, setTitle] = useState(preset === 'practice' ? 'Practice' : '');
+  const [kind, setKind] = useState<EventKind>(preset === 'practice' ? 'meeting' : group ? 'event' : 'social');
   const [starts, setStarts] = useState(defaultStart);
   const [ends, setEnds] = useState<Date | null>(null);
   const [location, setLocation] = useState('');

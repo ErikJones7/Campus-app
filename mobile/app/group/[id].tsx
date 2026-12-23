@@ -1,12 +1,12 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { GroupPage } from '@/components/GroupPage';
+import { GroupPage, type PageTab } from '@/components/GroupPage';
 
 export default function GroupScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tab } = useLocalSearchParams<{ id: string; tab?: PageTab }>();
   return (
     <>
       <Stack.Screen options={{ title: '' }} />
-      <GroupPage groupId={id} />
+      <GroupPage key={`${id}-${tab ?? ''}`} groupId={id} tab={tab} />
     </>
   );
 }

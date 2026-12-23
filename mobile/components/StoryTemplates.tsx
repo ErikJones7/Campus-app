@@ -50,8 +50,15 @@ export const TEMPLATES: TemplateDef[] = [
   { id: 'personal-6', category: 'personal', label: 'Plum', headline: '' },
 ];
 
+// Stories save a template with 10 added to its number ("sports-11") when its words were turned into
+// text the student can edit. The background is the same; the words come from the story's own text.
+const isPlain = (id: string) => Number(id.split('-')[1]) > 10;
+export const plainTemplate = (id: string) => (isPlain(id) ? id : `${id.split('-')[0]}-${Number(id.split('-')[1]) + 10}`);
+
 export function templateById(id: string | null | undefined) {
-  return TEMPLATES.find((t) => t.id === id) ?? null;
+  if (!id) return null;
+  const key = isPlain(id) ? `${id.split('-')[0]}-${Number(id.split('-')[1]) - 10}` : id;
+  return TEMPLATES.find((t) => t.id === key) ?? null;
 }
 
 export function categoryForKind(kind: string | null | undefined): TemplateCategory {
@@ -112,6 +119,21 @@ export function templateInk(id: string): string {
   return p.ink;
 }
 
+// The template's words as separate pieces of text, ready to change, move or delete.
+export function templateTexts(id: string, name?: string | null): { text: string; color: string; size: number; y: number; font: 'grotesk' | 'figtree' }[] {
+  const t = templateById(id);
+  if (!t || !t.headline) return [];
+  const p = PALETTES[t.category][Number(t.id.split('-')[1]) - 1] ?? PALETTES.sports[0];
+  const words = t.headline.split(' ');
+  const long = t.headline.length > 10;
+  const half = Math.ceil(words.length / 2);
+  const text = long && words.length > 1 ? `${words.slice(0, half).join(' ')}\n${words.slice(half).join(' ')}` : t.headline;
+  const out: ReturnType<typeof templateTexts> = [{ text, color: p.ink, size: long ? 0.13 : 0.15, y: 0.46, font: 'grotesk' }];
+  if (t.id === 'year-1' && name) out.push({ text: name.replace(/^Class of /, ''), color: p.accent, size: 0.24, y: 0.58, font: 'grotesk' });
+  else if (name) out.push({ text: name, color: p.ink, size: 0.05, y: long ? 0.58 : 0.54, font: 'figtree' });
+  return out;
+}
+
 // Draws a template at any width (height is 16:9 tall). `name` is the page or person it's for.
 export function TemplateArt({ id, name, width, style }: { id: string; name?: string | null; width: number; style?: ViewStyle }) {
   const t = templateById(id) ?? TEMPLATES[0];
@@ -159,7 +181,7 @@ export function TemplateArt({ id, name, width, style }: { id: string; name?: str
   return (
     <View style={[{ width, height: h, backgroundColor: p.bg, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }, style]} accessible accessibilityLabel={`${t.label} template`}>
       {deco}
-      {t.headline ? (
+      {t.headline && !isPlain(id) ? (
         <View style={{ paddingHorizontal: 8 * u, alignItems: 'center' }}>
           <Text style={head(t.headline.length > 10 ? 11 : 16)}>{t.headline}</Text>
           {t.category === 'year' && label && n === 0 ? <Text style={head(26, { color: p.accent })}>{label}</Text> : null}

@@ -4,6 +4,7 @@ import { Text } from '@/components/Text';
 import { Icon, icons } from '@/components/ui';
 import { colors, radiusLarge, space, T } from '@/constants/theme';
 import { formatTime, weekdayLabel } from '@/lib/groups';
+import { timeAgo } from '@/lib/time';
 import type { ClubEvent, Game } from '@/lib/types';
 import { GameRow, GroupAvatar } from './Pages';
 
@@ -16,7 +17,7 @@ export function LiveScoreCard({ game }: { game: Game }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Live: ${game.team?.name} ${ours}, ${game.opponent} ${theirs}`}
-      onPress={() => router.push(`/group/${game.team_id}`)}
+      onPress={() => router.push(`/game/${game.id}`)}
       style={({ pressed }) => ({ marginHorizontal: space(4), marginTop: space(3), borderRadius: radiusLarge, backgroundColor: colors.primary, padding: space(4), opacity: pressed ? 0.9 : 1 })}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: space(2) }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.accent, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
@@ -25,7 +26,7 @@ export function LiveScoreCard({ game }: { game: Game }) {
         </View>
         <Text style={{ color: colors.primaryText, opacity: 0.85, fontSize: 13 }} numberOfLines={1}>
           {game.team?.sport ?? 'Game'}
-          {game.location ? ` · ${game.location}` : ''}
+          {game.location ? ` · ${game.location}` : ''} · Updated {timeAgo(game.updated_at)}
         </Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space(3) }}>
