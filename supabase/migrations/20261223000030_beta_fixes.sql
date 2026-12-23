@@ -190,6 +190,9 @@ begin
   if public.content_author(p_type, p_id) = auth.uid() and not public.is_owner() then raise exception 'own_content'; end if;
 end $$;
 
+-- The raw rows say who reported what, so only the owner reads them. Ambassadors use the queue.
+alter policy reports_mod_read on public.reports using ((select public.is_owner()));
+
 -- Closes the open reports on one item and tells the people who sent them what happened.
 create or replace function public.close_reports(p_type text, p_id uuid, p_status text) returns void
 language plpgsql security definer set search_path = public as $$

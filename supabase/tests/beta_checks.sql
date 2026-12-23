@@ -99,6 +99,7 @@ begin
   perform public.report_content('post', p, 'spam');
   perform pg_temp.as_user('alex', 'aal2');
   perform pg_temp.ok('own reports are not in an ambassador''s queue', not exists (select 1 from jsonb_array_elements(public.mod_queue()) q where q ->> 'target_id' = p::text));
+  perform pg_temp.ok('ambassadors cannot see who reported whom', not exists (select 1 from public.reports));
   s := pg_temp.fails(format('select public.mod_dismiss_target(''post'', %L)', p));
   perform pg_temp.ok('an ambassador cannot dismiss a report about themselves', s = 'own_content');
   s := pg_temp.fails(format('select public.mod_set_hidden(''post'', %L, false)', p));
